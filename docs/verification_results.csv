@@ -1,0 +1,38 @@
+﻿﻿Категория,Кейс / Файл,ID операций / Объём,Ожидание,Факт,Правило / Сообщение,Статус
+Автотесты,pytest -v (все тесты проекта),62 теста,62 passed,62 passed (4.93 с),"2 безвредных FutureWarning в core/load.py:207 (pandas 2.3.3, смешанные часовые пояса)",OK
+Экспорт,python export.py (data/transactions.csv),1000 строк,"Совпадает с results.csv, 0..100","1000 строк, байт-в-байт идентичен results.csv","Колонки transaction_id,risk_score; совпадение с UI",OK
+Демо-данные,data/transactions.csv,1000 операций / 205 счетов,"Сумма 52 570 190; 59 опер. и 43 счёта 70+","Сумма 52 570 190.00; 59 опер. и 43 счёта 70+","transit: 10, cycle: 2, collect_withdraw: 2, split_collect: 1; warnings: 0; запрещённых слов: 0",OK
+Демо-данные,Граф PyVis (смок-тест),15 рендеров,Без ошибок,OK (1513.4 мс),"Проверены 1 шаг, 2 шага и режим «Вся цепочка»",OK
+test_main.csv,Общая производительность и шум (N0000–N2999),5126 операций / 3032 счёта,Обычные операции <70,"0 операций >=40 (макс. 15, 95 срабатываний amount_anomaly)","Загрузка 65.1 мс, анализ 260.9 мс; UI AppTest: 5126 строк, 25 опер. 70+",OK
+test_main.csv,TR1,"T005001, T005002",70+,75,Транзит (граница: 100 000 / 85% / 60 мин),OK
+test_main.csv,TR2,"T005003, T005004",<70,0,Нет (получено < 100 000: 99 999),OK
+test_main.csv,TR3,"T005005, T005006",<70,0,Нет (отправлено < 85%: 84 999),OK
+test_main.csv,TR4,"T005007, T005008",<70,0,Нет (прошла 61 мин),OK
+test_main.csv,TR5,"T005009, T005010",<70,0,Нет (отправлено > 100%: 200 001),OK
+test_main.csv,CH1,"T005011–T005015 (5 звеньев)","70+, одна цепочка","75, 1 находка",Транзит (склеена цепочка CH0→CH1→CH2→CH3→CH4→CH5),OK
+test_main.csv,CY1,"T005016–T005018",70+,75,Круг (3 перевода за 3 ч по 60 000),OK
+test_main.csv,CY2,"T005019–T005021",<70,0,Нет (суммы < 50 000: 49 999),OK
+test_main.csv,CY3,"T005022–T005024",<70,0,Нет (круг длится 50 ч > 48 ч),OK
+test_main.csv,SP1,"T005025–T005030",70+,80,Дробление и сборка (3 посредника),OK
+test_main.csv,SP2,"T005031–T005034",<70,0,Нет (только 2 посредника),OK
+test_main.csv,CO1,"T005035–T005043",70+,70,Сбор и вывод (8 отправителей; выведено 80.0%),OK
+test_main.csv,CO2,"T005044–T005051",<70,0,Нет (только 7 отправителей),OK
+test_main.csv,PAY,"T005052–T005081 (30 опер.)",<70,0,Нет (зарплата),OK
+test_main.csv,SHOP,"T005082–T005121 (40 опер.)",<70,0,Нет (магазин без вывода),OK
+test_main.csv,CAR,T005122,<70,0,Нет (разовая крупная покупка 12 000 000),OK
+test_main.csv,HUGE,T005123,<70,0,Нет (огромная сумма 999 999 999 999),OK
+test_main.csv,TINY,T005124,<70,0,Нет (крошечная сумма 0.01),OK
+test_main.csv,SELF,T005125,<70,0,Нет (перевод самому себе; предупреждение выдано),OK
+test_main.csv,NIGHT,T005126,<70,20,"Ночной перевод (+10), Молодой счёт (+10)",OK
+errors/,01_negative.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Сумма в колонке «amount» должна быть больше 0 (строки CSV: 3).,OK
+errors/,02_zero.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Сумма в колонке «amount» должна быть больше 0 (строки CSV: 3).,OK
+errors/,03_text_amount.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Некорректные числовые значения в колонке «amount» (пример: 'много').,OK
+errors/,04_infinity.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Некорректные числовые значения в колонке «amount» (пример: 'inf').,OK
+errors/,05_bad_date.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Некорректный формат даты/времени в колонке «timestamp» ('2026-13-45 99:00:00').,OK
+errors/,06_empty_sender.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",В колонке «sender_account» обнаружены пустые значения (строки CSV: 3).,OK
+errors/,07_duplicate_id.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Обнаружены повторяющиеся «transaction_id»: E1.,OK
+errors/,08_negative_age.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Возраст счёта в колонке «sender_account_age_days» не может быть отрицательным.,OK
+errors/,09_missing_column.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",В CSV отсутствуют обязательные колонки: amount.,OK
+errors/,10_header_only.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error","В CSV присутствуют заголовки, но нет ни одной транзакции.",OK
+errors/,11_empty.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",Файл пуст: размер 0 байт.,OK
+errors/,12_semicolon.csv,1 файл,Ошибка без падения,"DataValidationError, CLI rc=1, UI st.error",В CSV отсутствуют обязательные колонки (подсказки про «;» нет — можно улучшить).,OK
