@@ -1,0 +1,119 @@
+/* Основные области остаются в потоке Streamlit, на телефоне и планшете панели идут друг за другом. */
+:root { color-scheme: light; }
+[data-testid="stHeader"] { display: none; }
+.stMainBlockContainer { max-width: 1300px; padding: 1.5rem 2.3rem 3rem; }
+.stApp {
+    background: #f6f9fc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans",
+        "Liberation Sans", Arial, sans-serif;
+    overflow-x: hidden;
+}
+.st-key-ranking, .st-key-review, .st-key-dataset, .st-key-graph_panel {
+    background: #fff; border-radius: 14px;
+}
+.stApp button, .stApp input { min-height: 40px; }
+.stApp h3 { font-size: 1.22rem; line-height: 1.25; padding: 0; }
+.stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p {
+    color: #476278;
+}
+/* Вкладки «Данные», «Риски», «Граф» */
+.stTabs [role="tablist"] {
+    gap: 6px; border-bottom: 1px solid #d5e1ea; padding-bottom: 2px;
+    overflow-x: auto; scrollbar-width: none;
+}
+.stTabs [role="tab"] {
+    min-height: 42px; padding: 0 18px; border-radius: 10px 10px 0 0;
+    color: #476278; font-weight: 500; white-space: nowrap;
+}
+.stTabs [role="tab"][aria-selected="true"] {
+    color: #087873; font-weight: 600;
+}
+.stTabs [data-baseweb="tab-highlight"] { background-color: #087873; }
+.st-key-data_filters [data-testid="stSelectbox"] { min-width: min(190px, 100%); }
+.brand, .heading { display: flex; align-items: center; gap: 12px; }
+.brand::before {
+    content: ""; width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px;
+    background: #087873 center no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='38' height='38'%3E%3Cpath d='M9 26L18 12L29 23' stroke='white' stroke-width='2.4' fill='none'/%3E%3Cg fill='white'%3E%3Ccircle cx='9' cy='26' r='3.5'/%3E%3Ccircle cx='18' cy='12' r='3.5'/%3E%3Ccircle cx='29' cy='23' r='3.5'/%3E%3C/g%3E%3C/svg%3E");
+}
+.brand strong { font-size: 1.58rem; letter-spacing: -.04em; }
+.brand span, .legend span { color: #087873; }
+.brand .subtitle { color: #466479; font-size: .94rem; }
+.notice { color: #466479; font-size: .93rem; }
+.overview {
+    border-radius: 16px; background: #142e48; padding: 16px 23px 21px;
+    color: #c5d6e6; font-size: .9rem;
+}
+.source { color: #bde9e6; overflow-wrap: anywhere; font-weight: 500; }
+.source span { padding: 0 6px; }
+.stats {
+    display: grid; grid-template-columns: .85fr .8fr 1.25fr 1.2fr;
+    margin-top: 12px; align-items: end;
+}
+.stats > div + div { border-left: 1px solid #39526b; padding-left: clamp(14px, 3vw, 42px); }
+.stats b {
+    display: block; color: white; font-size: clamp(1.38rem, 2.3vw, 1.85rem);
+    line-height: 1.3; font-weight: 600; letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.stats > div:last-child b { color: #ffb29e; }
+.heading { justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.heading strong { font-size: 1.22rem; }
+.score {
+    color: #006963; background: #def4ef; border-radius: 8px;
+    font-size: .92rem; font-weight: 600; padding: .18rem .65rem;
+}
+.score.high { color: #a63721; background: #ffebe5; }
+.detail { overflow-wrap: anywhere; }
+.meta { font-size: .94rem; color: #476278; margin-top: 6px; }
+.detail ul { font-size: .93rem; line-height: 1.45; margin: .85rem 0 0; padding-left: 1.1rem; }
+.detail li { margin-top: 5px; padding: 0; }
+.detail li::marker { color: #087873; }
+.legend { text-align: right; color: #415d74; font-size: .87rem; }
+.legend .chain { color: #d14d34; }
+iframe { border-radius: 12px; width: 100%; max-width: 100%; }
+[data-testid="stDataFrame"] { max-width: 100%; }
+/* Тексты системного виджета Streamlit 1.51. */
+[data-testid="stFileUploaderDropzoneInstructions"] span { display: none; }
+[data-testid="stFileUploaderDropzoneInstructions"]::after {
+    content: "Перетащите CSV сюда"; color: #476278;
+}
+[data-testid="stFileUploaderDropzone"] button { font-size: 0; }
+[data-testid="stFileUploaderDropzone"] button::after { content: "Выбрать файл"; font-size: 1rem; }
+.st-key-actions [data-testid="stSelectbox"] { min-width: min(272px, 100%); }
+@media (max-width: 1024px) {
+    .stMainBlockContainer { padding: 1.15rem 1.25rem 2.2rem; }
+    [data-testid="stColumn"] { min-width: min(100%, 340px); }
+    .st-key-actions [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]),
+    .st-key-data_filters [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]) {
+        min-width: 100%;
+    }
+}
+@media (max-width: 760px) {
+    .stMainBlockContainer { padding: .85rem .8rem 2rem; }
+    [data-testid="stColumn"] { min-width: 100%; }
+    .st-key-masthead [data-testid="stElementContainer"]:has(.brand) { min-width: 100%; }
+    .brand .subtitle { font-size: .84rem; }
+    .st-key-masthead button p, .stApp [data-testid="stRadio"] p { font-size: .87rem; }
+    .stTabs [role="tablist"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .stTabs [role="tab"] { min-height: 44px; padding: 0 8px; justify-content: center; font-size: .92rem; }
+    .overview { padding: 14px 15px; font-size: .84rem; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stats > div:nth-child(odd) { border: none; padding-left: 0; }
+    .stats b { font-size: 1.24rem; }
+    .source { font-size: .8rem; }
+    .legend { text-align: left; }
+    .stApp button, .stApp input { min-height: 44px; }
+    .stApp [role="radiogroup"] { gap: 10px; }
+    .stApp [role="radiogroup"] label { margin: 0; min-height: 38px; }
+    .stApp [role="radiogroup"] label > div { padding-right: 0; }
+    iframe { max-height: 62svh; }
+}
+@media (max-width: 355px) {
+    .brand .subtitle { display: none; }
+    .st-key-masthead [data-testid="stButton"] span,
+    .st-key-masthead [data-testid="stPopover"] span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+/* vsmg · quatathon · cbe58f5b69a2 */
