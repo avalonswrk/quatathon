@@ -4,8 +4,6 @@
 
 **Проект лишь подсказка/удобный инструмент, но никак не последняя инстанция.** Решение всегда принимает аналитик. Приложение не блокирует переводы.
 
-> Для Адиля: подробный приоритизированный промт (P1–P9) с порогами, тестами и критериями готовности лежит в [CODEX_PROMPT.md](CODEX_PROMPT.md). История проверок до P1–P9 — в [docs/verification_results.md](docs/verification_results.md) и [docs/verification_results.csv](docs/verification_results.csv).
-
 ## Структура репозитория
 
 - `app.py`, `style.css`, `.streamlit/config.toml` — интерфейс Streamlit с вкладками **«Данные»**, **«Риски»**, **«Граф»** и адаптивной версткой.
