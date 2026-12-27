@@ -17,7 +17,7 @@
 - `export.py` — генерация `results.csv` в корне репозитория (`transaction_id,risk_score`).
 - `results.csv` — готовая выгрузка оценок для всех `1 000` операций демо-файла `data/transactions.csv`.
 - `tests/` — автотесты (`pytest`).
-- `CODEX_PROMPT.md` — ТЗ/промт для следующего этапа доработок (P1–P9).
+- `CODEX_PROMPT.md` — ТЗ/промт для следующего этапа доработок (P1–P9). 
 - `docs/verification_results.md` / `docs/verification_results.csv` — таблица результатов независимой проверки.
 - `AGENTS.md` — исходное техническое задание.
 
