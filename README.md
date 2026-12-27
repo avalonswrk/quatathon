@@ -126,6 +126,6 @@ python export.py
 Зависимости закреплены в [requirements.txt](requirements.txt): `numpy==2.2.6`, `pandas==2.3.3`, `networkx==3.4.2`, `pyvis==0.3.2`, `streamlit==1.51.0`, `pytest==8.4.2`. Скрипт `vis-network` встроен локально из пакета PyVis (без CDN).
 
 Использованные ИИ-инструменты:
-- **Antigravity** — первый этап ядра (`config`, `load`, `rules`, `score`, базовые тесты), независимая проверка (`pytest`, `export.py`, `data/transactions.csv`, `test_main.csv`, `errors/`, `AppTest`), добавление вкладок «Данные» / «Риски» / «Граф», адаптивные правки `style.css`, фикс автоцентрирования графа `ResizeObserver`, составление `CODEX_PROMPT.md` и публикация в GitHub.
-- **Codex** — доработка ядра (склейка транзитных цепочек, доп. проверки загрузки CSV, ролевой учёт «Сбора и вывода» для плательщиков), граф (`core/graph.py`), интерфейс (`app.py`, `style.css`), экспорт (`export.py`), расширение тестов и исходный `README.md`.
-- **Claude** — в исходных материалах указан для выбора кейса, первичного разбора данных, технического задания и шаблона `README.md`.
+- **Antigravity** — базовые тесты, независимая проверка pytest, export.py, data/transactions.csv, test_main.csv, errors/AppTest, адаптивные правки style.css, фиксы мелких визуальных багов и их доработки.
+- **Codex** — доработка ядра, графа в core/graph.py, интерфейсов app.py и style.css, экспорт и расширение тестов.
+- **Claude** — создание и первичное тестирование тестов для проекта.
