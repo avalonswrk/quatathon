@@ -16,6 +16,11 @@ import pandas as pd
 
 from core.config import (
     DEFAULT_CONFIG,
+    RULE_STRUCTURING,
+    RULE_NIGHT_BURST,
+    RULE_SPLIT_TRANSIT,
+    RULE_NEW_ACCOUNT_VELOCITY,
+
     RULE_AMOUNT_ANOMALY,
     RULE_COLLECT_WITHDRAW,
     RULE_CYCLE,
@@ -802,6 +807,86 @@ def detect_amount_anomalies(
     return findings
 
 
+def _group(rule, score, rows, account, detail):
+    involved = _dedupe_accounts([a for tx in rows for a in (tx.sender, tx.receiver)])
+    interval = f"{format_dt(rows[0].ts)} — {format_dt(rows[-1].ts)}"
+    return RuleFinding(
+        rule, RULE_LABELS[rule], score, True, tuple(t.tx_id for t in rows),
+        (account,), involved, f"{RULE_LABELS[rule]} · {account} · {interval}. {detail}",
+    )
+
+
+def _windows(rows, duration, count, minimum=0):
+    """Максимальные окна, включая обе границы и частичные пересечения."""
+    end = previous = 0
+    total = 0.
+    for start, first in enumerate(rows):
+        while end < len(rows) and rows[end].ts_ns <= first.ts_ns + duration:
+            total += rows[end].amount
+            end += 1
+        if end > previous and end - start >= count and total >= minimum:
+            yield rows[start:end], total
+            previous = end
+        total -= first.amount
+
+
+def detect_series(records: list[TxRecord], config: RulesConfig = DEFAULT_CONFIG):
+    bands, nights = defaultdict(list), defaultdict(list)
+    for tx in records:
+        if tx.sender == tx.receiver:
+            continue
+        if config.night_start_hour <= tx.ts.hour < config.night_end_hour:
+            nights[tx.sender].append(tx)
+        for limit in config.structuring_thresholds:
+            if limit * (1 - config.structuring_band_ratio) <= tx.amount < limit:
+                bands[tx.sender, tx.receiver, limit].append(tx)
+    for (sender, receiver, limit), rows in bands.items():
+        for group, total in _windows(rows, config.structuring_window_hours * HOUR_NS,
+                                     config.structuring_min_count):
+            yield _group(RULE_STRUCTURING, config.structuring_score, group, sender,
+                         f"Переводов на {receiver} чуть ниже {format_amount(limit)} ₸ — "
+                         f"{len(group)}, всего {format_amount(total)} ₸.")
+    for sender, rows in nights.items():
+        for group, total in _windows(rows, config.night_burst_window_minutes * MINUTE_NS,
+                                     config.night_burst_min_tx, config.night_burst_min_total):
+            yield _group(RULE_NIGHT_BURST, config.night_burst_score, group, sender,
+                         f"Ночных переводов — {len(group)} на {format_amount(total)} ₸.")
+
+
+def detect_turnover(records: list[TxRecord], config: RulesConfig, matched: set[str]):
+    incoming, _, outgoing, times = _index_by_account(records)
+    eps = config.transit_ratio_epsilon
+    for account, arrivals in incoming.items():
+        if account not in times:
+            continue
+        stamps, rows = times[account], outgoing[account]
+        for tx in arrivals:
+            start = bisect_right(stamps, tx.ts_ns)
+            if tx.tx_id not in matched and tx.amount >= config.split_transit_min_incoming_amount:
+                end = bisect_right(stamps, tx.ts_ns + config.split_transit_window_minutes * MINUTE_NS)
+                forwards = [r for r in rows[start:end] if r.receiver != tx.sender]
+                if config.split_transit_min_out_count <= len(forwards) <= config.split_transit_max_out_count:
+                    total = sum(r.amount for r in forwards)
+                    ratio = total / tx.amount
+                    if config.split_transit_min_ratio - eps <= ratio <= config.split_transit_max_ratio + eps:
+                        yield _group(RULE_SPLIT_TRANSIT, config.split_transit_score,
+                                     [tx, *forwards], account,
+                                     f"От {tx.sender} получено {format_amount(tx.amount)} ₸, "
+                                     f"далее {len(forwards)} переводами отправлено "
+                                     f"{format_amount(total)} ₸ ({ratio:.1%}).")
+            if tx.amount < config.new_account_min_in_amount:
+                continue
+            end = bisect_right(stamps, tx.ts_ns + config.new_account_window_hours * HOUR_NS)
+            young = [r for r in rows[start:end] if r.age_days < config.new_account_max_days]
+            total = sum(r.amount for r in young)
+            if young and total / tx.amount >= config.new_account_min_out_ratio:
+                yield _group(RULE_NEW_ACCOUNT_VELOCITY, config.new_account_score,
+                             [tx, *young], account,
+                             f"Возраст {young[0].age_days} дн. Из {format_amount(tx.amount)} ₸ "
+                             f"от {tx.sender} отправлено {format_amount(total)} ₸ "
+                             f"({total / tx.amount:.1%}).")
+
+
 def run_all_rules(
     df: pd.DataFrame,
     config: RulesConfig = DEFAULT_CONFIG,
@@ -811,7 +896,11 @@ def run_all_rules(
         return []
     records = _build_records(df)
     findings: list[RuleFinding] = []
-    findings.extend(detect_transit(records, config))
+    transit = detect_transit(records, config)
+    findings.extend(transit)
+    matched = {tid for chain in transit for tid in chain.transaction_ids[:-1]}
+    findings.extend(detect_series(records, config))
+    findings.extend(detect_turnover(records, config, matched))
     findings.extend(detect_cycles(records, config))
     findings.extend(detect_split_collect(records, config))
     findings.extend(detect_collect_withdraw(records, config))

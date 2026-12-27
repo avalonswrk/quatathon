@@ -52,7 +52,7 @@ def test_data_tab_filters_by_risk_level_and_query() -> None:
     app = _app()
     app.tabs[0].selectbox[0].set_value("высокий").run()
     high_df = app.tabs[0].dataframe[0].value
-    assert len(high_df) == 59
+    assert len(high_df) == 91
     assert (high_df["risk_score"] >= 70).all()
     app.tabs[0].text_input[0].set_value("T000804").run()
     assert app.tabs[0].dataframe[0].value["transaction_id"].tolist() == ["T000804"]
@@ -86,3 +86,17 @@ def test_upload_replaces_data_and_rejects_bad_file(monkeypatch, tmp_path: Path) 
     app.button[0].click().run()
     assert not app.exception and not app.session_state["marked"]
     assert len(app.tabs[1].dataframe[0].value) == 1000
+
+
+def test_thresholds_and_report():
+    app = _app()
+    assert "Скачать отчёт по счёту" in [x.label for x in app.get("download_button")]
+    base = app.metric[0].value
+    app.slider(key="series_count").set_value(7).run()
+    assert not app.exception and int(app.metric[0].value) == int(base) - 16
+    assert "Скачать results_what_if.csv" in [x.label for x in app.get("download_button")]
+    next(x for x in app.button if x.label == "Сбросить пороги").click().run()
+    assert not app.exception and app.metric[0].value == base
+    saved = pd.read_csv(PROJECT_DIR / "results.csv").set_index("transaction_id")
+    shown = app.tabs[1].dataframe[0].value.set_index("transaction_id")
+    pd.testing.assert_series_equal(saved.risk_score.sort_index(), shown.risk_score.sort_index())

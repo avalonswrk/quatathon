@@ -9,6 +9,7 @@ import networkx as nx
 import pandas as pd
 from pyvis.network import Network
 
+from core.config import DEFAULT_CONFIG
 from core.rules import format_amount, format_dt
 
 FOCUS = "#087873"
@@ -235,3 +236,25 @@ window.addEventListener("resize", () => {
 });
 </script></body></html>
 """
+
+
+def detect_communities(transactions: pd.DataFrame) -> list[dict]:
+    """Неориентированные связи. Учитываем кратность переводов, порядок стабилен."""
+    edges = Counter(tuple(sorted(pair)) for pair in zip(
+        transactions.sender_account, transactions.receiver_account) if pair[0] != pair[1])
+    if not edges:
+        return []
+    graph = nx.Graph()
+    graph.add_weighted_edges_from((a, b, n) for (a, b), n in sorted(edges.items()))
+    groups = sorted(tuple(sorted(g)) for g in nx.community.louvain_communities(graph, seed=42)
+                    if len(g) >= DEFAULT_CONFIG.community_min_size)
+    membership = {a: i for i, group in enumerate(groups) for a in group}
+    stats = [dict(accounts=g, count=0, total=0., max_score=0) for g in groups]
+    for row in transactions.itertuples(index=False):
+        i = membership.get(row.sender_account)
+        if i is not None and i == membership.get(row.receiver_account):
+            item = stats[i]
+            item["count"] += 1
+            item["total"] += row.amount
+            item["max_score"] = max(item["max_score"], row.risk_score)
+    return sorted(stats, key=lambda item: -item["total"])

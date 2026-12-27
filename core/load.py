@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings as pywarnings
 import csv
 import io
 from dataclasses import dataclass, field
@@ -108,6 +109,8 @@ def _read_raw_csv(source: CSVSource) -> pd.DataFrame:
     if not header_row:
         raise DataValidationError("Файл пуст: не найдены заголовки CSV.")
 
+    if len(header_row) == 1 and ";" in header_row[0]:
+        raise DataValidationError("В файле разделитель «;». Сохраните CSV с запятыми.")
     normalized_headers = [col.strip() for col in header_row]
     if len(normalized_headers) != len(set(normalized_headers)):
         duplicates = sorted(
@@ -204,8 +207,10 @@ def _parse_timestamps(
 
     converted_to_utc = False
     try:
-        parsed = pd.to_datetime(cleaned, errors="coerce", format="mixed")
-    except ValueError:
+        with pywarnings.catch_warnings():
+            pywarnings.filterwarnings("error", category=FutureWarning, message=".*mixed time zones.*")
+            parsed = pd.to_datetime(cleaned, errors="coerce", format="mixed")
+    except (ValueError, FutureWarning):
         parsed = pd.to_datetime(cleaned, errors="coerce", format="mixed", utc=True)
         converted_to_utc = True
         warnings.append(

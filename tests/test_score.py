@@ -167,7 +167,7 @@ def test_payer_keeps_independent_transit_on_same_payment() -> None:
     result = analyze_transactions(make_df(rows))
     payer = result.accounts.set_index("account_id").loc["intermediary"]
     assert payer.risk_score == 85 and payer.flagged_tx_count == 2
-    assert payer.triggered_rules == ["Транзит", "Молодой счёт"]
+    assert payer.triggered_rules == ["Транзит", "Быстрый оборот нового счёта", "Молодой счёт"]
     assert "Сбор и вывод" not in payer.reasons_text
 
 

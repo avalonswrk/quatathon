@@ -25,6 +25,10 @@ RISK_LEVEL_MEDIUM = "средний"
 RISK_LEVEL_LOW = "низкий"
 
 # Коды основных и вспомогательных правил
+RULE_STRUCTURING = "structuring"
+RULE_NIGHT_BURST = "night_burst"
+RULE_SPLIT_TRANSIT = "split_transit"
+RULE_NEW_ACCOUNT_VELOCITY = "new_account_velocity"
 RULE_TRANSIT = "transit"
 RULE_CYCLE = "cycle"
 RULE_SPLIT_COLLECT = "split_collect"
@@ -34,6 +38,10 @@ RULE_NIGHT_TIME = "night_time"
 RULE_AMOUNT_ANOMALY = "amount_anomaly"
 
 RULE_LABELS: dict[str, str] = {
+    RULE_STRUCTURING: "Ниже порога",
+    RULE_NIGHT_BURST: "Ночная серия",
+    RULE_SPLIT_TRANSIT: "Транзит с дроблением",
+    RULE_NEW_ACCOUNT_VELOCITY: "Быстрый оборот нового счёта",
     RULE_TRANSIT: "Транзит",
     RULE_CYCLE: "Круг",
     RULE_SPLIT_COLLECT: "Дробление и сборка",
@@ -45,6 +53,10 @@ RULE_LABELS: dict[str, str] = {
 
 MAIN_RULES: frozenset[str] = frozenset(
     {
+        RULE_STRUCTURING,
+        RULE_NIGHT_BURST,
+        RULE_SPLIT_TRANSIT,
+        RULE_NEW_ACCOUNT_VELOCITY,
         RULE_TRANSIT,
         RULE_CYCLE,
         RULE_SPLIT_COLLECT,
@@ -94,6 +106,34 @@ class RulesConfig:
     collect_withdraw_out_window_hours: float = 24.0
     collect_withdraw_min_out_ratio: float = 0.80
     collect_withdraw_score: int = 70
+
+    # Только одна пара счетов и один порог в серии.
+    structuring_thresholds: tuple[float, ...] = (50_000., 100_000., 500_000., 1_000_000.)
+    structuring_band_ratio: float = 0.05
+    structuring_min_count: int = 3
+    structuring_window_hours: float = 24.0
+    structuring_score: int = 70
+
+    # Дополнительно действует night_time (+10).
+    night_burst_min_tx: int = 4
+    night_burst_window_minutes: int = 30
+    night_burst_min_total: float = 100_000.
+    night_burst_score: int = 60
+
+    split_transit_min_incoming_amount: float = 100_000.
+    split_transit_window_minutes: int = 60
+    split_transit_min_out_count: int = 2
+    split_transit_max_out_count: int = 6
+    split_transit_min_ratio: float = 0.85
+    split_transit_max_ratio: float = 1.00
+    split_transit_score: int = 75
+
+    new_account_max_days: int = 30
+    new_account_min_in_amount: float = 100_000.
+    new_account_min_out_ratio: float = 0.60
+    new_account_window_hours: float = 24.
+    new_account_score: int = 60
+    community_min_size: int = 3
 
     # --- Вспомогательные ---
     young_account_max_days: int = 30
