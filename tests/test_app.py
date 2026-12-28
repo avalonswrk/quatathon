@@ -41,7 +41,7 @@ def test_demo_ui_scores_match_export_and_review_can_be_removed(tmp_path: Path) -
     app.tabs[2].button[-1].click().run()
     app.tabs[1].radio[0].set_value("На проверке").run()
     assert app.tabs[1].dataframe[0].value.account_id.tolist() == [account]
-    app.tabs[2].radio[0].set_value("2 шага").run()
+    app.radio(key="radius").set_value("2 шага").run()
     assert app.tabs[2].get("iframe") and not app.exception
     app.tabs[2].button[-1].click().run()
     assert not app.exception and not app.session_state["marked"]
@@ -52,7 +52,7 @@ def test_data_tab_filters_by_risk_level_and_query() -> None:
     app = _app()
     app.tabs[0].selectbox[0].set_value("высокий").run()
     high_df = app.tabs[0].dataframe[0].value
-    assert len(high_df) == 91
+    assert len(high_df) == 100
     assert (high_df["risk_score"] >= 70).all()
     app.tabs[0].text_input[0].set_value("T000804").run()
     assert app.tabs[0].dataframe[0].value["transaction_id"].tolist() == ["T000804"]
@@ -71,7 +71,7 @@ def test_upload_replaces_data_and_rejects_bad_file(monkeypatch, tmp_path: Path) 
     monkeypatch.setattr(st, "file_uploader", lambda *args, **kwargs: upload)
     app = _app()
     _check_scores(app, data, tmp_path)
-    app.tabs[2].radio[0].set_value("Вся цепочка").run()
+    app.radio(key="radius").set_value("Вся цепочка").run()
     graph = app.tabs[2].get("iframe")[0].proto.srcdoc.rsplit("<script>", 1)[1]
     assert all(tx_id in graph for tx_id in ("0001", "0002", "0003"))
     assert "0004" not in graph
@@ -100,3 +100,40 @@ def test_thresholds_and_report():
     saved = pd.read_csv(PROJECT_DIR / "results.csv").set_index("transaction_id")
     shown = app.tabs[1].dataframe[0].value.set_index("transaction_id")
     pd.testing.assert_series_equal(saved.risk_score.sort_index(), shown.risk_score.sort_index())
+
+
+def test_trail_ui_and_review_export():
+    app = _app()
+    assert "Почему не тревога" in [x.label for x in app.tabs[1].expander]
+    app.tabs[1].text_input[0].set_value("T000803").run()
+    app.radio(key="graph_mode").set_value("След денег").run()
+    assert not app.exception
+    tab = app.tabs[2]
+    totals = tab.get("html")[0].proto.body
+    assert "900 000 ₸" in totals and "846 900 ₸" in totals
+    assert "873 000 ₸" in tab.markdown[0].value
+    assert "Скачать след" in [x.label for x in tab.get("download_button")]
+    assert len(tab.dataframe[0].value) == 7
+    tab.slider[0].set_value(2).run()
+    assert "2 / 7" in app.tabs[2].get("iframe")[0].proto.srcdoc
+    assert not app.exception
+    app.tabs[2].button[0].click().run()
+    assert "Скачать список на проверке" in [x.label for x in app.get("download_button")]
+    app.tabs[1].radio[0].set_value("На проверке").run()
+    assert not app.exception
+    select = next(x for x in app.tabs[2].selectbox if x.label == "Стартовая операция счёта")
+    assert any("T000803" in x for x in select.options)
+    select.set_value("T000803").run()
+    assert "846 900 ₸" in app.tabs[2].get("html")[0].proto.body
+
+
+def test_trail_no_forward_links_and_breakdown():
+    app = _app()
+    app.tabs[1].text_input[0].set_value("T000315").run()
+    assert any("Резкий выброс суммы <b>70</b>" in x.proto.body and
+               "доп. признаки <b>0</b>" in x.proto.body for x in app.tabs[1].get("html"))
+    app.tabs[1].text_input[0].set_value("T000097").run()
+    app.radio(key="graph_mode").set_value("След денег").run()
+    app.selectbox(key="direction").set_value("Куда ушли").run()
+    assert not app.exception and not app.tabs[2].slider
+    assert "Продолжения" in app.tabs[2].markdown[0].value

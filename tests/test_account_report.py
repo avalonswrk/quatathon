@@ -8,7 +8,7 @@ import pytest
 
 from core.load import DataValidationError
 from core.score import analyze_transactions
-from export import account_report_csv, results_csv
+from export import account_report_csv, results_csv, review_csv
 from tests.conftest import make_df, make_tx
 
 
@@ -70,3 +70,13 @@ def test_report_for_unknown_account_raises_friendly_error() -> None:
     analysis = analyze_transactions(make_df([]))
     with pytest.raises(DataValidationError, match="Счёт не найден"):
         account_report_csv(analysis, "absent")
+
+
+def test_marked_only():
+    data = analyze_transactions(make_df([
+        make_tx("x", "2026-12-01 10:00", "=first", "second", 1500),
+        make_tx("y", "2026-12-01 10:30", "second", "third", 3500),
+    ]))
+    rows = _read(review_csv(data, {"=first", "third"}))
+    assert {r["Счёт"] for r in rows} == {"'=first", "third"}
+    assert {r["Операция с максимальным скором"] for r in rows} == {"x", "y"}

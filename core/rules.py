@@ -10,12 +10,16 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
+from math import asin, cos, radians, sin, sqrt
 from typing import Any
 
 import pandas as pd
 
 from core.config import (
+    CITY_COORDS,
     DEFAULT_CONFIG,
+    RULE_IMPOSSIBLE_TRAVEL,
+    RULE_AMOUNT_SPIKE,
     RULE_STRUCTURING,
     RULE_NIGHT_BURST,
     RULE_SPLIT_TRANSIT,
@@ -750,61 +754,90 @@ def detect_night_transactions(
     return findings
 
 
-def detect_amount_anomalies(
-    records: list[TxRecord],
-    config: RulesConfig = DEFAULT_CONFIG,
-) -> list[RuleFinding]:
-    """Вспомогательное правило: сумма намного выше обычной для счёта (+15).
+def _distance_km(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Расстояние по дуге большого круга между центрами городов."""
+    lat1, lon1 = map(radians, a)
+    lat2, lon2 = map(radians, b)
+    h = sin((lat2 - lat1) / 2)**2 + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2)**2
+    return 2 * 6371.0 * asin(sqrt(min(1.0, h)))
 
-    Для каждой операции берётся медиана остальных исходящих переводов
-    этого отправителя (leave-one-out), чтобы сама аномалия не сдвигала порог.
-    """
-    by_sender: dict[str, list[TxRecord]] = defaultdict(list)
-    for rec in records:
-        by_sender[rec.sender].append(rec)
 
-    findings: list[RuleFinding] = []
-    for sender in sorted(by_sender.keys()):
-        txs = by_sender[sender]
-        if len(txs) - 1 < config.anomaly_min_history:
+def _travel(previous: TxRecord, tx: TxRecord, median: float, config: RulesConfig):
+    first = CITY_COORDS.get(previous.city.strip().casefold())
+    second = CITY_COORDS.get(tx.city.strip().casefold())
+    hours = (tx.ts_ns - previous.ts_ns) / HOUR_NS
+    if first is None or second is None or first == second or hours <= 0:
+        return None
+    speed = _distance_km(first, second) / hours
+    if speed <= config.travel_speed_kmh:
+        return None
+    reason = (
+        f"Невозможное перемещение · {tx.sender}: {previous.city} "
+        f"({previous.tx_id}, {format_dt(previous.ts)}) → {tx.city} ({format_dt(tx.ts)}). "
+        f"Расчётная скорость {format_amount(round(speed))} км/ч. Перевод на {tx.receiver} — "
+        f"{format_amount(tx.amount)} ₸, медиана остальных — {format_amount(median)} ₸."
+    )
+    return RuleFinding(
+        RULE_IMPOSSIBLE_TRAVEL, RULE_LABELS[RULE_IMPOSSIBLE_TRAVEL], config.travel_score,
+        True, (tx.tx_id,), (tx.sender,), (tx.sender, tx.receiver), reason,
+        {"previous_id": previous.tx_id, "speed_kmh": speed, "median_other": median},
+    )
+
+
+def _amount_findings(records: list[TxRecord], config: RulesConfig):
+    """Одна сортировка сумм на отправителя для всех трёх сравнений с медианой."""
+    by_sender = defaultdict(list)
+    payers = defaultdict(set)
+    for tx in records:  # _build_records уже отсортировал по времени и ID
+        by_sender[tx.sender].append(tx)
+        payers[tx.receiver].add(tx.sender)
+
+    for sender, rows in by_sender.items():
+        history = len(rows) - 1
+        if history < min(config.amount_history_min_count, config.anomaly_min_history):
             continue
-
-        indexed = sorted((tx.amount, idx, tx) for idx, tx in enumerate(txs))
-        sorted_amounts = [item[0] for item in indexed]
-
-        for pos, (amount, _, rec) in enumerate(indexed):
-            median_other = _leave_one_out_median(sorted_amounts, pos)
-            if median_other <= 0:
+        amounts = sorted(tx.amount for tx in rows)
+        for i, tx in enumerate(rows):
+            # При одинаковых суммах удаление любого вхождения даёт ту же медиану.
+            median = _leave_one_out_median(amounts, bisect_left(amounts, tx.amount))
+            if median <= 0:
                 continue
-            threshold = max(
-                config.anomaly_min_amount,
-                config.anomaly_amount_multiplier * median_other,
-            )
-            if amount >= threshold:
-                ratio = amount / median_other
-                reason = (
-                    f"Сумма {format_amount(amount)} в {ratio:.1f}× выше обычной "
-                    f"для счёта {sender} (медиана остальных переводов "
-                    f"{format_amount(median_other)})."
+            ratio = tx.amount / median
+            if history >= config.anomaly_min_history and tx.amount >= max(
+                config.anomaly_min_amount, config.anomaly_amount_multiplier * median
+            ):
+                yield RuleFinding(
+                    RULE_AMOUNT_ANOMALY, RULE_LABELS[RULE_AMOUNT_ANOMALY], config.anomaly_score,
+                    False, (tx.tx_id,), (sender,), _dedupe_accounts([sender, tx.receiver]),
+                    f"Сумма {format_amount(tx.amount)} в {ratio:.1f}× выше обычной "
+                    f"для счёта {sender} (медиана остальных переводов {format_amount(median)}).",
+                    {"median_other": median, "ratio": ratio},
                 )
-                findings.append(
-                    RuleFinding(
-                        rule_id=RULE_AMOUNT_ANOMALY,
-                        rule_name=RULE_LABELS[RULE_AMOUNT_ANOMALY],
-                        score=config.anomaly_score,
-                        is_main=False,
-                        transaction_ids=(rec.tx_id,),
-                        primary_accounts=(sender,),
-                        involved_accounts=_dedupe_accounts([sender, rec.receiver]),
-                        reason=reason,
-                        metadata={
-                            "median_other": median_other,
-                            "ratio": ratio,
-                        },
-                    )
+            if history < config.amount_history_min_count or sender == tx.receiver:
+                continue
+            if i and tx.amount >= config.travel_min_multiplier * median:
+                finding = _travel(rows[i - 1], tx, median, config)
+                if finding:
+                    yield finding
+            count = len(payers[tx.receiver])
+            if (tx.amount >= config.spike_min_amount and tx.amount >= config.spike_min_multiplier * median
+                    and count < config.spike_payer_limit):
+                yield RuleFinding(
+                    RULE_AMOUNT_SPIKE, RULE_LABELS[RULE_AMOUNT_SPIKE], config.spike_score,
+                    True, (tx.tx_id,), (sender,), (sender, tx.receiver),
+                    f"Резкий выброс суммы · {format_dt(tx.ts)} · {sender} → {tx.receiver}: "
+                    f"{format_amount(tx.amount)} ₸, в {ratio:.1f} раза больше медианы "
+                    f"остальных переводов ({format_amount(median)} ₸). "
+                    f"Разных плательщиков у получателя — {count}.",
+                    {"median_other": median, "ratio": ratio, "payer_count": count},
                 )
 
-    return findings
+
+def detect_amount_anomalies(
+    records: list[TxRecord], config: RulesConfig = DEFAULT_CONFIG,
+) -> list[RuleFinding]:
+    """Только вспомогательный признак аномальной суммы."""
+    return [f for f in _amount_findings(records, config) if f.rule_id == RULE_AMOUNT_ANOMALY]
 
 
 def _group(rule, score, rows, account, detail):
@@ -906,5 +939,5 @@ def run_all_rules(
     findings.extend(detect_collect_withdraw(records, config))
     findings.extend(detect_young_accounts(records, config))
     findings.extend(detect_night_transactions(records, config))
-    findings.extend(detect_amount_anomalies(records, config))
+    findings.extend(_amount_findings(records, config))
     return findings

@@ -63,6 +63,22 @@ def account_report_csv(analysis: AnalysisResult, account: str, chain_ids: tuple[
         "Причины по операции": related.reasons_text,
     })
 
+    return _report_bytes(report)
+
+
+def review_csv(analysis: AnalysisResult, marked: set[str]) -> bytes:
+    """Скачать все отметки текущего файла, независимо от поискового фильтра."""
+    labels = {
+        "account_id": "Счёт", "risk_score": "Скор", "risk_level": "Уровень риска",
+        "score_transaction_id": "Операция с максимальным скором",
+        "tx_count": "Операций", "total_in": "Входящие, ₸", "total_out": "Исходящие, ₸",
+        "reasons_text": "Причины",
+    }
+    selected = analysis.accounts.account_id.isin(marked)
+    return _report_bytes(analysis.accounts.loc[selected, list(labels)].rename(columns=labels))
+
+
+def _report_bytes(report: pd.DataFrame) -> bytes:
     # Некоторые табличные редакторы вычисляют формулы даже внутри кавычек CSV.
     def as_text(value: object) -> object:
         if not isinstance(value, str):

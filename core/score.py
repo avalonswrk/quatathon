@@ -8,11 +8,14 @@ from dataclasses import dataclass
 import pandas as pd
 
 from core.config import (
+    AMOUNT_BASED_RULES,
     DEFAULT_CONFIG,
+    RULE_AMOUNT_ANOMALY,
     RISK_LEVEL_HIGH,
     RISK_LEVEL_LOW,
     RISK_LEVEL_MEDIUM,
     RULE_COLLECT_WITHDRAW,
+    RULE_LABELS,
     RulesConfig,
 )
 from core.rules import RuleFinding, run_all_rules
@@ -59,14 +62,25 @@ def _score_transaction_findings(
     main_findings = [f for f in tx_findings if f.is_main]
     helper_findings = [f for f in tx_findings if not f.is_main]
 
-    main_score = max((f.score for f in main_findings), default=0)
-
     # По каждому вспомогательному правилу берём максимум (защита от двойного начисления).
     helper_by_rule: dict[str, int] = {}
     for f in helper_findings:
         prev = helper_by_rule.get(f.rule_id, 0)
         if f.score > prev:
             helper_by_rule[f.rule_id] = f.score
+    # Сравниваем варианты с допустимыми для каждого правила надбавками.
+    # Уже найденная схема сохраняет свой балл, а сумма не учитывается дважды.
+    anomaly = helper_by_rule.get(RULE_AMOUNT_ANOMALY, 0)
+
+    def priority(f: RuleFinding):
+        bonus = 0 if f.rule_id in AMOUNT_BASED_RULES else anomaly
+        return (-(f.score + bonus), -f.score, f.rule_id)
+
+    top_main = min(main_findings, key=priority, default=None)
+    main_score = top_main.score if top_main else 0
+    if top_main and top_main.rule_id in AMOUNT_BASED_RULES:
+        helper_by_rule.pop(RULE_AMOUNT_ANOMALY, None)
+        tx_findings = [f for f in tx_findings if f.rule_id != RULE_AMOUNT_ANOMALY]
     helper_score = sum(helper_by_rule.values())
 
     raw_score = main_score + helper_score
@@ -81,12 +95,9 @@ def _score_transaction_findings(
 
     ordered = sorted(
         tx_findings,
-        key=lambda f: (not f.is_main, -f.score, f.rule_id, f.reason),
+        key=lambda f: (not f.is_main, f is not top_main, -f.score, f.rule_id, f.reason),
     )
-    main_rule = ""
-    if main_findings:
-        top_main = sorted(main_findings, key=lambda f: (-f.score, f.rule_id))[0]
-        main_rule = top_main.rule_name
+    main_rule = top_main.rule_name if top_main else ""
 
     triggered_rules = list(dict.fromkeys(f.rule_name for f in ordered))
     reasons = _pick_reasons(ordered, config.max_reasons)
@@ -104,10 +115,12 @@ def _build_account_scores(
     total_in: dict[str, float] = defaultdict(float)
     total_out: dict[str, float] = defaultdict(float)
     max_score: dict[str, int] = defaultdict(int)
+    best_breakdown: dict[str, tuple[str, str, int, int]] = {}
     flagged_tx_count: dict[str, int] = defaultdict(int)
     acc_findings: dict[str, list[RuleFinding]] = defaultdict(list)
     acc_finding_keys: dict[str, set[tuple[str, tuple[str, ...]]]] = defaultdict(set)
 
+    amount_based_names = {RULE_LABELS[r] for r in AMOUNT_BASED_RULES}
     for row in scored_tx.itertuples(index=False):
         tx_id = str(row.transaction_id)
         sender = str(row.sender_account)
@@ -126,21 +139,27 @@ def _build_account_scores(
             # Перевод участвует в сборе, но сам по себе не характеризует плательщика.
             applicable = tx_findings
             account_score = score
+            breakdown = (row.main_rule, row.main_rule_score, row.helper_score)
             if acc == sender:
                 applicable = [
                     f for f in tx_findings
                     if f.rule_id != RULE_COLLECT_WITHDRAW or acc in f.primary_accounts
                 ]
                 if len(applicable) != len(tx_findings):
-                    account_score = _score_transaction_findings(applicable, config)[0]
+                    result = _score_transaction_findings(applicable, config)
+                    account_score = result[0]
+                    breakdown = result[2:5]
 
             tx_count[acc] += 1
-            if account_score > max_score[acc]:
+            if acc not in best_breakdown or account_score > max_score[acc]:
+                best_breakdown[acc] = (tx_id, *breakdown)
                 max_score[acc] = account_score
             if account_score >= config.high_risk_threshold:
                 flagged_tx_count[acc] += 1
             seen_keys = acc_finding_keys[acc]
             for f in applicable:
+                if f.rule_id == RULE_AMOUNT_ANOMALY and breakdown[0] in amount_based_names:
+                    continue
                 key = (f.rule_id, f.transaction_ids)
                 if key not in seen_keys:
                     seen_keys.add(key)
@@ -150,6 +169,7 @@ def _build_account_scores(
     rows: list[dict[str, object]] = []
     for acc in all_accounts:
         score = max_score[acc]
+        best_tx, best_rule, main_points, helper_points = best_breakdown[acc]
         level = classify_risk_level(score, config)
         findings_list = acc_findings.get(acc, [])
         ordered = sorted(
@@ -174,6 +194,10 @@ def _build_account_scores(
             {
                 "account_id": acc,
                 "risk_score": score,
+                "score_transaction_id": best_tx,
+                "score_rule": best_rule,
+                "main_rule_score": main_points,
+                "helper_score": helper_points,
                 "risk_level": level,
                 "tx_count": tx_count[acc],
                 "in_count": in_count[acc],
@@ -227,6 +251,10 @@ def score_transactions(
         empty_accounts = pd.DataFrame(
             columns=[
                 "account_id",
+                "score_transaction_id",
+                "score_rule",
+                "main_rule_score",
+                "helper_score",
                 "risk_score",
                 "risk_level",
                 "tx_count",

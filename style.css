@@ -1,34 +1,44 @@
 /* Основные области остаются в потоке Streamlit, на телефоне и планшете панели идут друг за другом. */
-:root { color-scheme: light; }
+:root {
+    --paper: #fff; --canvas: #f6f9fc; --ink-muted: #476278; --accent: #087873;
+    --surface: #edf7f6; --rule: #d5e1ea;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --paper: #142638; --canvas: #101d2a; --ink-muted: #b9cfdf; --accent: #70ded0;
+        --surface: #1c3844; --rule: #415d74;
+    }
+}
 [data-testid="stHeader"] { display: none; }
 .stMainBlockContainer { max-width: 1300px; padding: 1.5rem 2.3rem 3rem; }
 .stApp {
-    background: #f6f9fc;
+    background: var(--canvas);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans",
         "Liberation Sans", Arial, sans-serif;
     overflow-x: hidden;
 }
 .st-key-ranking, .st-key-review, .st-key-dataset, .st-key-graph_panel {
-    background: #fff; border-radius: 14px;
+    background: var(--paper); border-radius: 14px;
 }
 .stApp button, .stApp input { min-height: 40px; }
 .stApp h3 { font-size: 1.22rem; line-height: 1.25; padding: 0; }
-.stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p {
-    color: #476278;
+.stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p,
+.stApp [data-testid="stCaptionContainer"] * {
+    color: var(--ink-muted); opacity: 1;
 }
 /* Вкладки «Данные», «Риски», «Граф» */
 .stTabs [role="tablist"] {
-    gap: 6px; border-bottom: 1px solid #d5e1ea; padding-bottom: 2px;
+    gap: 6px; border-bottom: 1px solid var(--rule); padding-bottom: 2px;
     overflow-x: auto; scrollbar-width: none;
 }
 .stTabs [role="tab"] {
     min-height: 42px; padding: 0 18px; border-radius: 10px 10px 0 0;
-    color: #476278; font-weight: 500; white-space: nowrap;
+    color: var(--ink-muted); font-weight: 500; white-space: nowrap;
 }
 .stTabs [role="tab"][aria-selected="true"] {
-    color: #087873; font-weight: 600;
+    color: var(--accent); font-weight: 600;
 }
-.stTabs [data-baseweb="tab-highlight"] { background-color: #087873; }
+.stTabs [data-baseweb="tab-highlight"] { background-color: var(--accent); }
 .st-key-data_filters [data-testid="stSelectbox"] { min-width: min(190px, 100%); }
 .brand, .heading { display: flex; align-items: center; gap: 12px; }
 .brand::before {
@@ -36,9 +46,9 @@
     background: #087873 center no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='38' height='38'%3E%3Cpath d='M9 26L18 12L29 23' stroke='white' stroke-width='2.4' fill='none'/%3E%3Cg fill='white'%3E%3Ccircle cx='9' cy='26' r='3.5'/%3E%3Ccircle cx='18' cy='12' r='3.5'/%3E%3Ccircle cx='29' cy='23' r='3.5'/%3E%3C/g%3E%3C/svg%3E");
 }
 .brand strong { font-size: 1.58rem; letter-spacing: -.04em; }
-.brand span, .legend span { color: #087873; }
-.brand .subtitle { color: #466479; font-size: .94rem; }
-.notice { color: #466479; font-size: .93rem; }
+.brand span, .legend span { color: var(--accent); }
+.brand .subtitle { color: var(--ink-muted); font-size: .94rem; }
+.notice { color: var(--ink-muted); font-size: .93rem; }
 .overview {
     border-radius: 16px; background: #142e48; padding: 16px 23px 21px;
     color: #c5d6e6; font-size: .9rem;
@@ -64,22 +74,38 @@
 }
 .score.high { color: #a63721; background: #ffebe5; }
 .detail { overflow-wrap: anywhere; }
-.meta { font-size: .94rem; color: #476278; margin-top: 6px; }
+.meta { font-size: .94rem; color: var(--ink-muted); margin-top: 6px; }
 .detail ul { font-size: .93rem; line-height: 1.45; margin: .85rem 0 0; padding-left: 1.1rem; }
 .detail li { margin-top: 5px; padding: 0; }
-.detail li::marker { color: #087873; }
-.legend { text-align: right; color: #415d74; font-size: .87rem; }
+.detail li::marker { color: var(--accent); }
+.legend { text-align: right; color: var(--ink-muted); font-size: .87rem; }
 .legend .chain { color: #d14d34; }
 iframe { border-radius: 12px; width: 100%; max-width: 100%; }
 [data-testid="stDataFrame"] { max-width: 100%; }
 /* Тексты системного виджета Streamlit 1.51. */
 [data-testid="stFileUploaderDropzoneInstructions"] span { display: none; }
 [data-testid="stFileUploaderDropzoneInstructions"]::after {
-    content: "Перетащите CSV сюда"; color: #476278;
+    content: "Перетащите CSV сюда"; color: var(--ink-muted);
 }
 [data-testid="stFileUploaderDropzone"] button { font-size: 0; }
 [data-testid="stFileUploaderDropzone"] button::after { content: "Выбрать файл"; font-size: 1rem; }
 .st-key-actions [data-testid="stSelectbox"] { min-width: min(272px, 100%); }
+.calculation { font-size: .92rem; margin-top: 9px; line-height: 1.45; }
+.calculation b, .trail-totals b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.trail-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.trail-totals div {
+    background: var(--surface); border-radius: 12px; padding: 12px 16px;
+    color: var(--ink-muted); font-size: .88rem; overflow-wrap: anywhere;
+}
+.trail-totals b { display: block; font-size: clamp(1rem, 3.6vw, 1.55rem); }
+.st-key-graph_mode [role="radiogroup"] {
+    width: min(305px, 79vw); max-width: 100%; padding: 4px; background: var(--surface); border-radius: 12px;
+}
+.st-key-graph_mode [role="radiogroup"] label {
+    flex: 1; white-space: nowrap; justify-content: center; padding: 6px; border-radius: 9px; margin: 0;
+}
+.st-key-graph_mode label:has(input:checked) { background: var(--paper); color: var(--accent); }
+.st-key-trail_controls [data-testid="stElementContainer"] { min-width: min(140px, 100%); }
 @media (max-width: 1024px) {
     .stMainBlockContainer { padding: 1.15rem 1.25rem 2.2rem; }
     [data-testid="stColumn"] { min-width: min(100%, 340px); }
@@ -102,6 +128,8 @@ iframe { border-radius: 12px; width: 100%; max-width: 100%; }
     .stats b { font-size: 1.24rem; }
     .source { font-size: .8rem; }
     .legend { text-align: left; }
+    .trail-totals div { padding: 10px; font-size: .8rem; }
+    .st-key-trail_controls [data-testid="stElementContainer"]:first-child { min-width: 100%; }
     .stApp button, .stApp input { min-height: 44px; }
     .stApp [role="radiogroup"] { gap: 10px; }
     .stApp [role="radiogroup"] label { margin: 0; min-height: 38px; }

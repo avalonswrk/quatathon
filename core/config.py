@@ -19,12 +19,28 @@ REQUIRED_COLUMNS: tuple[str, ...] = (
     "sender_account_age_days",
 )
 
+# Приближённые центры городов (широта, долгота), градусы.
+# https://your-online.ru/coordinates/kz
+CITY_COORDS = {
+    "актобе": (50.2797, 57.2072), "алматы": (43.25, 76.9167),
+    "астана": (51.1801, 71.446), "атырау": (47.1167, 51.8833),
+    "караганда": (49.8019, 73.1021), "костанай": (53.2144, 63.6246),
+    "кызылорда": (44.8528, 65.5092), "павлодар": (52.2833, 76.9667),
+    "петропавловск": (54.8667, 69.15), "семей": (50.4268, 80.2667),
+    "тараз": (42.9, 71.3667), "туркестан": (43.2973, 68.2517),
+    "уральск": (51.2333, 51.3667), "усть-каменогорск": (49.9714, 82.6059),
+    "шымкент": (42.3, 69.6),
+}
+
 # Уровни риска
 RISK_LEVEL_HIGH = "высокий"
 RISK_LEVEL_MEDIUM = "средний"
 RISK_LEVEL_LOW = "низкий"
 
 # Коды основных и вспомогательных правил
+RULE_IMPOSSIBLE_TRAVEL = "impossible_travel"
+RULE_AMOUNT_SPIKE = "amount_spike"
+AMOUNT_BASED_RULES = frozenset({RULE_IMPOSSIBLE_TRAVEL, RULE_AMOUNT_SPIKE})
 RULE_STRUCTURING = "structuring"
 RULE_NIGHT_BURST = "night_burst"
 RULE_SPLIT_TRANSIT = "split_transit"
@@ -38,6 +54,8 @@ RULE_NIGHT_TIME = "night_time"
 RULE_AMOUNT_ANOMALY = "amount_anomaly"
 
 RULE_LABELS: dict[str, str] = {
+    RULE_IMPOSSIBLE_TRAVEL: "Невозможное перемещение",
+    RULE_AMOUNT_SPIKE: "Резкий выброс суммы",
     RULE_STRUCTURING: "Ниже порога",
     RULE_NIGHT_BURST: "Ночная серия",
     RULE_SPLIT_TRANSIT: "Транзит с дроблением",
@@ -53,6 +71,7 @@ RULE_LABELS: dict[str, str] = {
 
 MAIN_RULES: frozenset[str] = frozenset(
     {
+        *AMOUNT_BASED_RULES,
         RULE_STRUCTURING,
         RULE_NIGHT_BURST,
         RULE_SPLIT_TRANSIT,
@@ -134,6 +153,16 @@ class RulesConfig:
     new_account_window_hours: float = 24.
     new_account_score: int = 60
     community_min_size: int = 3
+
+    # Оба правила используют медиану остальных переводов отправителя.
+    amount_history_min_count: int = 3
+    travel_speed_kmh: float = 900.
+    travel_min_multiplier: float = 2.
+    travel_score: int = 75
+    spike_min_amount: float = 100_000.
+    spike_min_multiplier: float = 10.
+    spike_payer_limit: int = 10
+    spike_score: int = 70
 
     # --- Вспомогательные ---
     young_account_max_days: int = 30

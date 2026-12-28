@@ -67,7 +67,8 @@ def test_helpers_alone_never_reach_high_risk() -> None:
         make_tx("N1", "2026-12-01 12:00:00", "U", "A", 10_000, age_days=2),
         make_tx("N2", "2026-12-02 12:00:00", "U", "A", 10_000, age_days=2),
         make_tx("N3", "2026-12-03 12:00:00", "U", "A", 10_000, age_days=2),
-        make_tx("BIG", "2026-12-04 02:00:00", "U", "A", 50_000_000, age_days=2),
+        # Ниже минимума нового основного правила, но всё ещё аномалия ×5.
+        make_tx("BIG", "2026-12-04 02:00:00", "U", "A", 50_000, age_days=2),
     ]
     result = analyze_transactions(make_df(rows), config=aggressive_cfg)
     assert int(result.transactions["risk_score"].max()) <= 69

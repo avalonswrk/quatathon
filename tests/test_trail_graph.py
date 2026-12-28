@@ -1,0 +1,50 @@
+"""Проигрывание, адаптивное направление и изоляция текста CSV в схеме."""
+
+import re
+from xml.etree import ElementTree
+
+from core.trail import build_trail
+from core.trail_graph import render_trail_graph
+from tests.conftest import make_df, make_tx
+
+
+def _graphs(rows, count):
+    html = render_trail_graph(rows, count)
+    return [ElementTree.fromstring(s) for s in re.findall(r"<svg .*?</svg>", html, re.S)]
+
+
+def test_progress_preserves_layout_and_marks_start_in_each_orientation():
+    rows = build_trail(make_df([
+        make_tx("before", "2026-11-09 11:30:00", "A", "B", 120000),
+        make_tx("start", "2026-11-09 12:00:00", "B", "C", 120000),
+        make_tx("later", "2026-11-09 12:10:05", "C", "D", 50000),
+        make_tx("other", "2026-11-09 12:11:00", "C", "E", 60000),
+    ]), "start").rows
+    initial, full = _graphs(rows, 1), _graphs(rows, len(rows))
+    assert [x.get("class") for x in full] == ["desktop", "mobile"]
+    for first, last in zip(initial, full):
+        assert first.get("viewBox") == last.get("viewBox")
+        assert len(first.findall("g[@tabindex]")) == 1
+        assert len(last.findall("g[@tabindex]")) == 4
+        assert "later" not in "".join(first.itertext())
+        assert "120 000 ₸" in "".join(first.itertext())
+        assert "12:10:05" in "".join(last.itertext())
+        assert "+10 мин 5 с" in "".join(last.itertext())
+        assert len(last.findall(".//path[@marker-end]")) == 4
+        assert first.find("g[@tabindex]/g").get("transform") == last.find("g[@class='start']/g").get("transform")
+        coords = {node.findtext("text"): tuple(map(int, re.findall(r"\d+", node.get("transform"))))
+                  for node in last.findall("g[@class='account']")}
+        axis = 0 if last.get("class") == "desktop" else 1
+        assert coords["A"][axis] < coords["B"][axis] < coords["C"][axis] < coords["D"][axis]
+        assert coords["D"][1 - axis] != coords["E"][1 - axis]
+
+
+def test_markup_from_csv_is_only_text():
+    bad = '"><script>alert(1)</script>'
+    rows = build_trail(make_df([make_tx(bad, "2026-01-01", bad, "B", 500)]), bad).rows
+    html = render_trail_graph(rows, 1, theme="dark")
+    assert bad not in html and "&lt;script&gt;" in html
+    assert '<html lang="ru" class="dark">' in html
+    assert html.count("<script>") == 1 and "<script src" not in html
+    assert _graphs(rows, 1)[0].findtext("g/title").startswith(bad)
+    assert "Нет переводов" in render_trail_graph((), 0)
