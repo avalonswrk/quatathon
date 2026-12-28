@@ -179,9 +179,38 @@ class RulesConfig:
     anomaly_min_amount: float = 0.0
     anomaly_score: int = 15
 
+    # TRACE Lite 2. Пороги FIFO и расчёта сигналов.
+    flow_hours: float = 24.0
+    hot_hours: float = 3.0
+    flow_link_share: float = 0.05
+    heat_half_life_minutes: float = 60.0
+    path_decay: float = 0.7
+    size_floor: float = 10_000.
+    size_decades: float = 2.
+    new_recipient_min_amount: float = 100_000.
+    prior_size: int = 3
+    burst_minutes: int = 30
+    burst_excess: float = 3.
+    history_mad_scale: float = 3 * 1.4826
+    history_min_log_range: float = 1.
+
+    # Жар и путь отражают движение денег. Размер и новизна частично
+    # пересекаются с ними, контекст сам по себе даёт самый слабый вклад.
+    signal_weights: tuple[tuple[str, float], ...] = (
+        ("Жар", 0.42),
+        ("Размер", 0.12),
+        ("Путь", 0.35),
+        ("История", 0.24),
+        ("Новый получатель", 0.10),
+        ("Всплеск", 0.16),
+        ("География", 0.16),
+        ("Контекст", 0.08),
+    )
+    alert_base: int = 70
+
     # --- Скоринг ---
     score_min: int = 0
-    score_max: int = 100
+    score_max: int = 99
     high_risk_threshold: int = 70
     medium_risk_threshold: int = 40
     max_reasons: int = 3

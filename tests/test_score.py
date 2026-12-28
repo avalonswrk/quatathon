@@ -24,10 +24,8 @@ def test_risk_levels() -> None:
     assert classify_risk_level(0) == RISK_LEVEL_LOW
 
 
-def test_score_takes_max_main_plus_helpers_capped_at_100() -> None:
-    # Операция участвует и в дроблении-сборке (80), и в транзите (75),
-    # плюс молодой счёт (+10) и ночь (+10) => min(100, max(80, 75) + 20) = 100.
-    # А также проверка с 100+ (с аномалией +15 было бы 115, должно обрезаться до 100).
+def test_score_uses_one_base_even_with_multiple_main_rules() -> None:
+    # Дробление, транзит и слабые признаки дают единственную базу 70.
     rows = [
         make_tx("H1", "2026-12-01 10:00:00", "S", "Z1", 10_000, age_days=5),
         make_tx("H2", "2026-12-02 10:00:00", "S", "Z2", 10_000, age_days=5),
@@ -42,9 +40,9 @@ def test_score_takes_max_main_plus_helpers_capped_at_100() -> None:
     result = analyze_transactions(make_df(rows))
     in1 = result.transactions.loc[result.transactions["transaction_id"] == "IN1"].iloc[0]
 
-    assert in1["main_rule_score"] == 80  # max(80, 75), не сумма 155
-    assert in1["helper_score"] == 35  # 10 + 10 + 15
-    assert in1["risk_score"] == 100
+    assert in1["main_rule_score"] == 70 and in1["main_rule"] == "Дробление и сборка"
+    assert in1["helper_score"] == round(29 * in1["signal_z"])
+    assert 70 < in1["risk_score"] == 70 + in1["helper_score"] <= 99
     assert in1["risk_level"] == RISK_LEVEL_HIGH
     assert 1 <= len(in1["reasons"]) <= 3
     forbidden_words = ("виновен", "мошенник", "преступник", "заблокировать")
@@ -52,7 +50,7 @@ def test_score_takes_max_main_plus_helpers_capped_at_100() -> None:
     assert not any(word in joined for word in forbidden_words)
 
     acc_s = result.accounts.loc[result.accounts["account_id"] == "S"].iloc[0]
-    assert acc_s["risk_score"] == 100
+    assert acc_s["risk_score"] == result.transactions.loc[result.transactions.sender_account == "S", "risk_score"].max()
     assert 1 <= len(acc_s["reasons"]) <= 3
 
 
@@ -126,7 +124,7 @@ def test_false_positive_single_large_transfer_below_70() -> None:
     ]
     result = analyze_transactions(make_df(rows), DEFAULT_CONFIG)
     score = int(result.transactions.loc[0, "risk_score"])
-    assert score == 20  # ночь (+10) + молодой счёт (+10)
+    assert score == 19  # Размер, новая пара и слабый контекст без основного правила
     assert score < 70
 
 
@@ -141,13 +139,13 @@ def test_collect_withdraw_does_not_transfer_collector_risk_to_payers() -> None:
     accounts = result.accounts.set_index("account_id")
     tx = result.transactions.set_index("transaction_id")
 
-    assert tx.at["in-0", "risk_score"] == 80
-    assert tx.at["in-1", "risk_score"] == tx.at["out", "risk_score"] == 70
+    assert tx.at["in-0", "risk_score"] > tx.at["in-1", "risk_score"]
+    assert tx.risk_score.ge(70).all()
     assert accounts.at["collector", "risk_level"] == RISK_LEVEL_HIGH
     assert accounts.at["collector", "flagged_tx_count"] == 9
-    assert accounts.at["payer-0", "risk_score"] == 10
+    assert accounts.at["payer-0", "risk_score"] == round(69 * tx.at["in-0", "signal_z"])
     assert accounts.at["payer-0", "triggered_rules"] == ["Молодой счёт"]
-    assert accounts.at["payer-1", "risk_score"] == 0
+    assert accounts.at["payer-1", "risk_score"] == round(69 * tx.at["in-1", "signal_z"])
     assert accounts.at["payer-1", "reasons"] == []
     for i in range(8):
         payer = accounts.loc[f"payer-{i}"]
@@ -167,7 +165,7 @@ def test_payer_keeps_independent_transit_on_same_payment() -> None:
     ]
     result = analyze_transactions(make_df(rows))
     payer = result.accounts.set_index("account_id").loc["intermediary"]
-    assert payer.risk_score == 85 and payer.flagged_tx_count == 2
+    assert payer.risk_score == 86 and payer.flagged_tx_count == 2
     assert payer.triggered_rules == ["Транзит", "Быстрый оборот нового счёта", "Молодой счёт"]
     assert "Сбор и вывод" not in payer.reasons_text
 
@@ -201,5 +199,5 @@ def test_account_sorting_prioritizes_primary_actor_on_tie() -> None:
     ]
     res = analyze_transactions(make_df(rows))
     assert res.accounts.iloc[0]["account_id"] == "MULE"
-    assert res.accounts.iloc[0]["risk_score"] == 75
+    assert res.accounts.iloc[0]["risk_score"] == 81
     assert res.accounts.iloc[0]["primary_main_hits"] == 1

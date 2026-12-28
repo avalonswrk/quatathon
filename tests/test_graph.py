@@ -1,10 +1,13 @@
 """Охват, направление и подсветка графа переводов."""
 
 import json
+from html import unescape
 
 import pytest
 
-from core.graph import CHAIN, FOCUS, _neighborhood, render_graph
+from core.graph import (
+    CHAIN, FOCUS, RISK_COLORS, _neighborhood, account_histories, render_graph, risk_color,
+)
 from tests.conftest import make_df, make_tx
 
 
@@ -53,3 +56,33 @@ def test_graph_inline_and_csv_labels_are_escaped(tmp_path, monkeypatch) -> None:
     assert "<script src=" not in html and "<link " not in html
     assert "new vis.Network" in html
     assert not list(tmp_path.iterdir())
+
+
+def test_score_boundaries_and_chain_histories() -> None:
+    assert [risk_color(n) for n in (0, 39, 40, 69, 70, 84, 85, 99)] == [
+        c for color in RISK_COLORS for c in (color, color)]
+    df = make_df([
+        make_tx("next", "2026-01-01 12:20", "b", "c", 10),
+        make_tx("first", "2026-01-01 12:00", "a", "b", 15),
+        make_tx("other", "2026-01-01 12:10", "d", "b", 5),
+        make_tx("unrelated", "2026-01-01 12:10", "f", "g", 5),
+        make_tx("self", "2026-01-01 12:00", "b", "b", 9),
+    ])
+    df["risk_score"] = [39, 85, 45, 25, 0]
+    histories = account_histories(df)
+    assert [s.split(" · ")[1] for s in histories["b"]] == ["first", "self", "other", "next"]
+    histories["a"].append('"><script>danger</script>')
+    html = render_graph(df, "b", highlight_ids=("first", "next"), chain_only=True,
+                        account_scores={"a": 70, "b": 40, "c": 0}, histories=histories)
+    assert "<script>danger" not in html
+    encoded = html.split('data-items="', 1)[1].split('"', 1)[0]
+    profiles = json.loads(unescape(encoded))
+    assert {p[0] for p in profiles} == {"a", "b", "c"}
+    assert next(p[2] for p in profiles if p[0] == "b") == histories["b"]
+    script = html.rsplit("<script>", 1)[1]
+    nodes, _ = json.JSONDecoder().raw_decode(script.split("nodes: ", 1)[1])
+    edges, _ = json.JSONDecoder().raw_decode(script.split("edges: ", 1)[1])
+    assert [n["color"]["background"] for n in nodes] == list(reversed(RISK_COLORS[:3]))
+    assert [e["color"]["color"] for e in edges] == [RISK_COLORS[3], RISK_COLORS[0]]
+    assert "network.selectNodes([nodes[0]], true)" in script
+    assert "showHistory(nodes[0])" in script and "line.textContent = text" in script

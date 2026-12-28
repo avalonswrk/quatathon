@@ -36,7 +36,7 @@ def test_demo_split_and_recombination(demo):
     assert trail.rows[1].pause_minutes == pytest.approx(10 + 28 / 60)
     assert trail.rows[1].share == pytest.approx(268000 / 900000)
     assert trail.rows[4].parent_id == "T000804"
-    assert trail.rows[1].risk_score == 90
+    assert trail.rows[1].risk_score == demo.set_index("transaction_id").at["T000804", "risk_score"]
     assert trail.rows[1].rule == "Дробление и сборка"
     assert not trail.truncated
 

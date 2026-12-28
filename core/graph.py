@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections import Counter
+import json
+from collections import Counter, defaultdict
+from html import escape
 from math import cos, sin, tau
 
 import networkx as nx
@@ -14,6 +16,76 @@ from core.rules import format_amount, format_dt
 
 FOCUS = "#087873"
 CHAIN = "#d14d34"
+RISK_COLORS = ("#17764f", "#e6bf25", "#ed822c", "#bf3544")
+
+
+def risk_color(score: int) -> str:
+    """Постоянная шкала скора для обоих видов графа."""
+    return RISK_COLORS[int(score >= 40) + int(score >= 70) + int(score >= 85)]
+
+
+def account_histories(transactions: pd.DataFrame) -> dict[str, list[str]]:
+    """Лента по каждому счёту, независимо от радиуса и выбранной цепочки."""
+    history = defaultdict(list)
+    ordered = transactions.sort_values(["timestamp", "transaction_id"])
+    for row in ordered.itertuples(index=False):
+        text = (f"{row.timestamp:%d.%m.%Y %H:%M:%S} · {row.transaction_id} · "
+                f"{row.sender_account} → {row.receiver_account} · {format_amount(row.amount)} ₸")
+        if hasattr(row, "risk_score"):
+            text += f" · скор {row.risk_score}"
+        history[row.sender_account].append(text)
+        if row.receiver_account != row.sender_account:
+            history[row.receiver_account].append(text)
+    return dict(history)
+
+
+def history_panel(ids, account_scores, histories) -> str:
+    """Только показанные счета. Строки из файла никогда не исполняются как HTML."""
+    items = [[str(name), int((account_scores or {}).get(name, 0)), (histories or {}).get(name, [])]
+             for name in ids]
+    encoded = escape(json.dumps(items, ensure_ascii=False), quote=True)
+    return f"""
+    <aside id="history" hidden data-items="{encoded}">
+      <div><strong aria-live="polite"></strong>
+        <button type="button" aria-label="Закрыть историю">×</button></div>
+      <ol tabindex="0" aria-label="История переводов"></ol>
+    </aside>"""
+
+
+HISTORY_STYLE = """
+#history {background:var(--card,white);border-top:1px solid var(--border,#cad9e3);
+          padding:4px 10px;box-sizing:border-box;height:min(40vh,180px);flex-shrink:0}
+#history div {display:flex;align-items:center;justify-content:space-between;gap:4px}
+#history strong {overflow-wrap:anywhere;max-height:32px;overflow:auto}
+#history button {cursor:pointer;border:1px solid var(--border,#cad9e3);border-radius:7px;
+                 background:transparent;color:inherit;min-width:36px;height:34px;font-size:20px}
+#history ol {margin:0;padding:0;list-style:none;overflow:auto;max-height:calc(100% - 34px)}
+#history li {overflow-wrap:anywhere;padding:5px 1px;border-bottom:1px solid var(--border,#e1eaf3)}
+"""
+
+
+HISTORY_SCRIPT = """
+const panel = document.getElementById('history');
+const profiles = JSON.parse(panel.dataset.items);
+function showHistory(index) {
+  const [name, score, rows] = profiles[index];
+  panel.querySelector('strong').textContent = 'Счёт ' + name + ' · скор ' + score
+    + ' · операций ' + rows.length;
+  const list = panel.querySelector('ol');
+  list.replaceChildren();
+  for (const text of rows) {
+    const line = document.createElement('li');
+    line.textContent = text;
+    list.appendChild(line);
+  }
+  panel.hidden = false;
+  list.scrollTop = 0;
+}
+panel.querySelector('button').onclick = () => resetSelection();
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !panel.hidden) resetSelection();
+});
+"""
 
 
 def _network(transactions: pd.DataFrame) -> nx.MultiDiGraph:
@@ -22,6 +94,7 @@ def _network(transactions: pd.DataFrame) -> nx.MultiDiGraph:
         graph.add_edge(
             tx.sender_account, tx.receiver_account, key=tx.transaction_id,
             amount=tx.amount, timestamp=tx.timestamp,
+            risk_score=getattr(tx, "risk_score", None),
         )
     return graph
 
@@ -75,8 +148,9 @@ def _chain_positions(graph: nx.MultiDiGraph) -> dict[str, tuple[int, int]]:
                 for i, node in enumerate(nodes)}
     if nx.is_directed_acyclic_graph(graph):
         layers = list(nx.topological_generations(graph))
-        if len(layers) == 3 and len(layers[0]) == len(layers[-1]) == 1:
-            return {n: (round((i - (len(layer) - 1) / 2) * 155), (j - 1) * 145)
+        if len(layers[0]) == len(layers[-1]) == 1:
+            return {n: (round((i - (len(layer) - 1) / 2) * 155),
+                        round((j - (len(layers) - 1) / 2) * 145))
                     for j, layer in enumerate(layers) for i, n in enumerate(sorted(layer))}
     center = max(graph, key=graph.degree)
     if len(set(graph.to_undirected(as_view=True)[center])) == len(graph) - 1:
@@ -93,6 +167,8 @@ def render_graph(
     highlight_ids: tuple[str, ...] = (),
     *,
     chain_only: bool = False,
+    account_scores: dict[str, int] | None = None,
+    histories: dict[str, list[str]] | None = None,
 ) -> str:
     """Показать окрестность счёта либо целиком одну найденную цепочку."""
     selected = set(highlight_ids)
@@ -105,14 +181,24 @@ def render_graph(
     net = Network(directed=True, cdn_resources="in_line")
     positions = _chain_positions(graph) if chain_only else _positions(graph, account, marked)
     ids = {node: i for i, node in enumerate(positions)}
+    if histories is None:
+        histories = account_histories(transactions)
+    if account_scores is None and "risk_score" in transactions:
+        account_scores = {n: 0 for n in ids}
+        for u, v, _, attrs in edges:
+            for node in (u, v):
+                account_scores[node] = max(account_scores[node], attrs["risk_score"])
     for node, (x, y) in positions.items():
         border = FOCUS if node == account else CHAIN if node in marked else "#a5b9c9"
         bg = FOCUS if node == account else "#fff4ef" if node in marked else "#ffffff"
+        if account_scores is not None:
+            bg = border = risk_color(account_scores.get(node, 0))
+        white = bg in (FOCUS, RISK_COLORS[0], RISK_COLORS[3])
         net.add_node(
             ids[node], label=node if len(node) <= 15 else node[:6] + "…" + node[-6:],
-            x=x, y=y, shape="box", borderWidth=2 if node == account else 1.3,
-            color={"background": bg, "border": border, "highlight": {"background": bg, "border": border}},
-            font={"color": "#ffffff" if node == account else "#142e48", "size": 14},
+            x=x, y=y, shape="box", borderWidth=1.3, borderWidthSelected=4,
+            color={"background": bg, "border": border, "highlight": {"background": bg, "border": "#142e48"}},
+            font={"color": "#ffffff" if white else "#142e48", "size": 14},
         )
 
     # Разводим параллельные и встречные стрелки, сохраняя отдельные суммы.
@@ -125,18 +211,25 @@ def render_graph(
         seen[pair] += 1
         active = key in selected
         amount = format_amount(attrs["amount"])
-        details.append(f"{key} · {format_dt(attrs['timestamp'])} · {u} → {v} · {amount}")
+        color = CHAIN if active else "#95aebf"
+        detail = f"{key} · {format_dt(attrs['timestamp'])} · {u} → {v} · {amount} ₸"
+        if attrs["risk_score"] is not None:
+            color = risk_color(attrs["risk_score"])
+            detail += f" · скор {attrs['risk_score']}"
+        details.append(detail)
         net.add_edge(
-            ids[u], ids[v], id=i, label=amount, width=2.6 if active else 1.4,
-            color={"color": CHAIN if active else "#95aebf", "highlight": CHAIN if active else "#385974"},
-            font={"color": "#a6311f" if active else "#405e76", "size": 13},
+            ids[u], ids[v], id=i, label=amount, width=3 if active else 1.5, selectionWidth=3,
+            color={"color": color, "highlight": color, "inherit": False},
+            font={"color": "#142e48" if active else "#405e76", "size": 13},
             smooth=False if not offset else {
                 "type": "curvedCW" if offset > 0 else "curvedCCW",
                 "roundness": abs(offset) * 1.3 / counts[pair],
             },
         )
     return net.templateEnv.from_string(_TEMPLATE).render(
-        nodes=net.nodes, edges=net.edges, accounts=list(ids), details=details,
+        nodes=net.nodes, edges=net.edges, initial=ids.get(account), details=details,
+        history=history_panel(ids, account_scores, histories),
+        history_style=HISTORY_STYLE, history_script=HISTORY_SCRIPT,
         marked=sorted(ids[n] for n in marked) if len(marked) < len(graph) else [],
     )
 
@@ -150,6 +243,9 @@ _TEMPLATE = """
 <style>
 body {margin:0;background:#f6f9fc;color:#395873;font:13px/1.4 system-ui,sans-serif}
 #graph {height:calc(100vh - 95px)}
+body.reading #graph {height:calc(100vh - 51px - min(40vh,180px))}
+body.reading #info {display:none}
+{{ history_style | safe }}
 nav {display:flex;gap:5px;justify-content:center;padding:6px 0}
 button {border:1px solid #cad9e3;color:#142e48;background:white;border-radius:8px;
   min-width:38px;height:38px;font:inherit;cursor:pointer;touch-action:manipulation}
@@ -166,16 +262,32 @@ button:hover {background:#e4f4f1}
   {% if marked %}<button id="chain">К цепочке</button>{% endif %}
   <button id="all">Вписать</button>
 </nav>
-<div id="info" aria-live="polite">Нажмите на стрелку, чтобы увидеть перевод</div>
+<div id="info" aria-live="polite">Нажмите на счёт для истории или на стрелку для деталей</div>
+{{ history | safe }}
 <script>
 const el = id => document.getElementById(id);
-const accounts = {{ accounts | tojson }}, details = {{ details | tojson }};
+const initial = {{ initial | tojson }}, details = {{ details | tojson }};
+{{ history_script | safe }}
 const data = {
   nodes: {{ nodes | tojson }}, edges: {{ edges | tojson }}
 };
 let network = null;
 let fittedOnce = false;
 let scaledNarrow = false;
+function resizeGraph() {
+  const box = el("graph");
+  network.setSize(box.clientWidth + "px", box.clientHeight + "px");
+  network.redraw();
+  network.fit();
+}
+function resetSelection() {
+  const wasOpen = !panel.hidden;
+  panel.hidden = true;
+  document.body.classList.remove("reading");
+  if (initial !== null) network.selectNodes([initial], false);
+  else network.unselectAll();
+  if (wasOpen) resizeGraph();
+}
 function initAndFit() {
   const box = el("graph");
   const rect = box.getBoundingClientRect();
@@ -198,9 +310,18 @@ function initAndFit() {
       interaction:{selectConnectedEdges:false}
     });
     const hint = el("info").textContent;
+    resetSelection();
     network.on("click", ({nodes, edges}) => {
-      el("info").textContent = nodes.length ? "Счёт " + accounts[nodes[0]]
-        : edges.length ? details[edges[0]] : hint;
+      if (nodes.length) {
+        const opening = panel.hidden;
+        network.selectNodes([nodes[0]], true);
+        document.body.classList.add("reading");
+        showHistory(nodes[0]);
+        if (opening) resizeGraph();
+      } else {
+        resetSelection();
+        el("info").textContent = edges.length ? details[edges[0]] : hint;
+      }
     });
     function zoom(factor) {
       network.moveTo({scale:network.getScale() * factor,position:network.getViewPosition()});

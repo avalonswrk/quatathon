@@ -10,7 +10,8 @@ import streamlit as st
 from streamlit.components.v1 import html
 
 from core.config import DEFAULT_CONFIG, REQUIRED_COLUMNS, RULE_COLLECT_WITHDRAW
-from core.graph import detect_communities, render_graph
+from core.flow import connected_ids
+from core.graph import RISK_COLORS, account_histories, detect_communities, render_graph
 from core.load import DataValidationError, DatasetSummary, load_transactions
 from core.metrics import account_metrics
 from core.rules import format_amount, format_dt, format_duration_minutes
@@ -31,7 +32,7 @@ def header() -> tuple[str, DatasetSummary, AnalysisResult]:
     with st.container(horizontal=True, vertical_alignment="center", key="masthead"):
         st.html("""
           <div class="brand">
-            <strong>TRACE <span>Lite</span></strong>
+            <strong>TRACE <span>Lite 2</span></strong>
             <span class="subtitle">Анализ переводов</span>
           </div>""")
         st.button("Демо-данные", on_click=reset_demo, icon=":material/dataset:")
@@ -47,7 +48,7 @@ def header() -> tuple[str, DatasetSummary, AnalysisResult]:
             st.code(", ".join(REQUIRED_COLUMNS), language=None, wrap_lines=True)
             st.download_button("Скачать пример CSV", demo,
                                "transactions.csv", "text/csv", on_click="ignore")
-    st.html('<div class="notice">Скор — подсказка, а не обвинение</div>')
+    st.html('<div class="notice">Скор — подсказка, а не обвинение. Он не показывает вероятность нарушения.</div>')
     try:
         name, data = "Демо-данные", demo
         if upload is not None:
@@ -102,6 +103,7 @@ def risk_list(analysis: AnalysisResult) -> tuple[pd.Series | None, bool]:
     rev = st.session_state.revision
     marked = st.session_state.marked
     st.subheader("По уровню риска", anchor=False)
+    st.caption(f"Счетов на проверке · {len(marked)}")
     mode = st.radio(
         "Список", ["Операции", "Счета", "На проверке"],
         horizontal=True, label_visibility="collapsed", key=f"mode_{rev}",
@@ -133,13 +135,24 @@ def risk_list(analysis: AnalysisResult) -> tuple[pd.Series | None, bool]:
         return None, by_tx
 
     table = frame[["risk_score", field]].copy()
-    table["reason"] = frame.triggered_rules.map(lambda rules: rules[0] if rules else "Нет признаков")
+    selected = (frame.sender_account.isin(marked) | frame.receiver_account.isin(marked)
+                if by_tx else frame.account_id.isin(marked))
+    if marked:
+        table["review"] = selected.map({True: "✓", False: ""})
+    table["reason"] = [
+        rules[0] if rules else max(analysis.signals[tx_id].values, key=analysis.signals[tx_id].values.get)
+        if score else "Нет признаков"
+        for rules, tx_id, score in zip(frame.triggered_rules,
+                                      frame.transaction_id if by_tx else frame.score_transaction_id,
+                                      frame.risk_score)
+    ]
     st.caption(f"Строк — {len(table)}. Выберите строку для разбора.")
     event = st.dataframe(
         table, hide_index=True, height=min(397, 39 + 44 * len(table)), row_height=44,
         column_config={
             "risk_score": st.column_config.NumberColumn("Скор", width=57),
             field: st.column_config.TextColumn("Операция" if by_tx else "Счёт", width=101),
+            "review": st.column_config.TextColumn("✓", width=38, help="Счёт отмечен для проверки"),
             "reason": st.column_config.TextColumn("Причина"),
         },
         on_select="rerun", selection_mode="single-row",
@@ -149,7 +162,7 @@ def risk_list(analysis: AnalysisResult) -> tuple[pd.Series | None, bool]:
     return frame.iloc[rows[0] if rows else 0], by_tx
 
 
-def show_details(row: pd.Series, by_tx: bool) -> None:
+def show_details(analysis: AnalysisResult, row: pd.Series, by_tx: bool) -> None:
     if by_tx:
         title = f"Операция {escape(row.transaction_id)}"
         extra = (f"{escape(row.sender_account)} → {escape(row.receiver_account)}"
@@ -158,9 +171,25 @@ def show_details(row: pd.Series, by_tx: bool) -> None:
         title = f"Счёт {escape(row.account_id)}"
         extra = (f"Операций — {row.tx_count} · Получено {format_amount(row.total_in)}"
                  f" · Отправлено {format_amount(row.total_out)}")
-    rule = (row.main_rule if by_tx else row.score_rule) or "Основное правило отсутствует"
+    rule = (row.main_rule if by_tx else row.score_rule) or "Без основного правила"
     anchor = "" if by_tx else f"Максимум по операции {escape(row.score_transaction_id)} · "
-    capped = " (предел 100)" if row.main_rule_score + row.helper_score > row.risk_score else ""
+    tid = row.transaction_id if by_tx else row.score_transaction_id
+    signals = analysis.signals[tid]
+    flow = signals.flow
+    tx = row if by_tx else analysis.transactions.loc[analysis.transactions.transaction_id.eq(tid)].iloc[0]
+    typical = (f"Обычно переводит {format_amount(signals.typical)} ₸ (прошлых переводов — {signals.observations})"
+               if signals.typical is not None else "Первый перевод отправителя в файле")
+    pause = (f"Поступления покрывают {format_amount(tx.amount * flow.covered)} ₸ ({flow.covered:.1%}). "
+             f"Эти деньги лежали в среднем {flow.t_out:.1f} мин."
+             if flow.t_out is not None else "Подходящих поступлений за 24 часа нет.")
+    if flow.t_next is not None:
+        pause += f" Дальше ушло {flow.forwarded:.1%} в среднем за {flow.t_next:.1f} мин."
+    if flow.length > 1:
+        pause += f" Операций в горячем пути — {flow.length}, до конца дошло {flow.retained:.1%}."
+    parts = signals.contributions(row.helper_score)
+    breakdown = " · ".join(
+        f"{name} +{points:.1f}" for name, points in sorted(parts.items(), key=lambda p: -p[1])
+    ) or "Нет дополнительных баллов"
     reasons = "".join(f"<li>{escape(text)}</li>" for text in row.reasons)
     score_class = "high" if row.risk_level == "высокий" else "normal"
     st.html(f"""
@@ -171,13 +200,61 @@ def show_details(row: pd.Series, by_tx: bool) -> None:
          </div>
          <div class="meta">{extra}</div>
          <div class="calculation">{anchor}{escape(rule)} <b>{row.main_rule_score}</b>
-            + доп. признаки <b>{row.helper_score}</b> = <b>{row.risk_score}</b>{capped}</div>
-         <ul>{reasons or "<li>Правила риска не сработали.</li>"}</ul>
+            + сигналы <b>{row.helper_score}</b> = <b>{row.risk_score}</b></div>
+         <div class="meta">Отправитель {escape(tx.sender_account)} · {typical}, сейчас {format_amount(tx.amount)} ₸.</div>
+         <div class="meta">{pause}</div>
+         <div class="calculation"><b>Вклад сигналов</b> · {breakdown}</div>
+         <ul>{reasons or "<li>Основные правила не сработали.</li>"}</ul>
        </div>""")
 
 
 def toggle_review(account: str) -> None:
     st.session_state.marked.symmetric_difference_update({account})
+
+
+def graph_context(analysis: AnalysisResult) -> dict:
+    return dict(account_scores=dict(zip(analysis.accounts.account_id, analysis.accounts.risk_score)),
+                histories=account_histories(analysis.transactions))
+
+
+def mark_button(account: str, key: str) -> None:
+    marked = account in st.session_state.marked
+    st.button(
+        "Снять отметку" if marked else "Отметить для проверки",
+        icon=":material/bookmark:" if marked else ":material/bookmark_add:",
+        type="secondary" if marked else "primary", on_click=toggle_review, args=(account,), key=key,
+    )
+
+
+def _sync_party(source: str, target: str) -> None:
+    st.session_state[target] = st.session_state[source]
+
+
+def select_party(analysis: AnalysisResult, row: pd.Series, section: str) -> str:
+    parties = {row.sender_account: "Отправитель", row.receiver_account: "Получатель"}
+    if row.sender_account == row.receiver_account:
+        parties = {row.sender_account: "Свой счёт"}
+    priorities = sorted((f for f in analysis.findings if f.is_main and row.transaction_id in f.transaction_ids),
+                        key=lambda f: (-f.score, f.rule_id))
+    preferred = next((a for a in parties if priorities and a in priorities[0].primary_accounts),
+                     row.sender_account)
+    scores = analysis.accounts.set_index("account_id").risk_score
+    suffix = f"_{st.session_state.revision}_{row.transaction_id}"
+    key = section + suffix
+    other = ("graph" if section == "card" else "card") + suffix
+    return st.selectbox(
+        "Счёт на графе" if section == "graph" else "Счёт для проверки",
+        list(parties), index=list(parties).index(preferred),
+        format_func=lambda a: f"{a} · {parties[a]} · скор {scores[a]}",
+        key=key, on_change=_sync_party, args=(key, other),
+    )
+
+
+def graph_legend():
+    labels = ("0–39", "40–69", "70–84", "85–99")
+    legend = " &nbsp; ".join(f'<span style="color:{color}">●</span> {label}'
+                             for color, label in zip(RISK_COLORS, labels))
+    st.html(f'<div class="legend">{legend} · Выбранный счёт выделен обводкой</div>')
 
 
 def show_graph(analysis: AnalysisResult, row: pd.Series, by_tx: bool, trail_mode: bool) -> None:
@@ -198,34 +275,25 @@ def show_graph(analysis: AnalysisResult, row: pd.Series, by_tx: bool, trail_mode
         finding = options[idx]
 
     with st.container(horizontal=True, vertical_alignment="bottom", key="actions"):
-        if by_tx:
-            accounts = analysis.accounts.set_index("account_id")
-            parties = {row.sender_account: "Отправитель", row.receiver_account: "Получатель"}
-            if row.sender_account == row.receiver_account:
-                parties = {row.sender_account: "Свой счёт"}
-            preferred = next((a for a in parties if finding and a in finding.primary_accounts),
-                             row.sender_account)
-            account = st.selectbox(
-                "Счёт на графе", list(parties), index=list(parties).index(preferred),
-                format_func=lambda a: f"{a} · {parties[a]} · скор {accounts.at[a, 'risk_score']}",
-                key=f"party_{st.session_state.revision}_{row.transaction_id}",
-            )
-        else:
-            account = row.account_id
-            st.markdown("**Связи счёта**")
+        account = select_party(analysis, row, "graph") if by_tx else row.account_id
         marked = account in st.session_state.marked
-        st.button(
-            "Снять отметку" if marked else "Отметить для проверки",
-            icon=":material/bookmark:" if marked else ":material/bookmark_add:",
-            type="secondary" if marked else "primary", on_click=toggle_review, args=(account,),
-        )
+        mark_button(account, "mark_graph")
         download = st.empty()
     if marked:
         st.caption("Счёт в списке «На проверке». Отметка действует в текущей сессии для этого файла.")
+    context = graph_context(analysis)
     if trail_mode:
-        active = show_trail(analysis.transactions, account, row.transaction_id if by_tx else None)
+        active = show_trail(analysis.transactions, account, row.transaction_id if by_tx else None, context)
     else:
-        active = finding.transaction_ids if finding else ()
+        seed = row.transaction_id if by_tx else row.score_transaction_id
+        if not by_tx and finding:
+            related = analysis.transactions
+            touches = related.sender_account.eq(account) | related.receiver_account.eq(account)
+            ids = set(related.loc[touches, "transaction_id"])
+            seed = next((tid for tid in finding.transaction_ids if tid in ids), seed)
+        linked = connected_ids(analysis.flows, seed)
+        anchors = finding.transaction_ids if finding else ()
+        active = tuple(dict.fromkeys((*anchors, *linked))) if anchors or len(linked) > 1 else ()
     download.download_button(
         "Скачать отчёт по счёту", account_report_csv(analysis, account, active),
         "account_report.csv", "text/csv", on_click="ignore",
@@ -239,18 +307,21 @@ def show_graph(analysis: AnalysisResult, row: pd.Series, by_tx: bool, trail_mode
             st.caption("За отправку денег сборщику риск счёта не повышается.")
     with st.container(horizontal=True, vertical_alignment="center"):
         views = ["1 шаг", "2 шага"]
-        if finding:
+        if active:
             views.append("Вся цепочка")
         view = st.radio("Радиус графа", views, horizontal=True, label_visibility="collapsed", key="radius")
-        legend = '<span class="chain">●</span> Цепочка' if finding else ""
-        st.html(f'<div class="legend"><span>●</span> Выбранный счёт &nbsp; {legend}</div>')
+        graph_legend()
     graph = render_graph(analysis.transactions, account, 2 if view == "2 шага" else 1, active,
-                         chain_only=view == "Вся цепочка")
+                         chain_only=view == "Вся цепочка", **context)
     html(graph, height=430, scrolling=False)
-    if finding:
+    if active:
         with st.expander(f"Все операции цепочки · {len(active)}"):
-            st.text(finding.reason)
-            chain = analysis.transactions.set_index("transaction_id").loc[list(active)].reset_index()
+            if finding:
+                st.text(finding.reason)
+            st.caption("Показаны операции правила и связи по FIFO от выбранного перевода. "
+                       "Связь учитывается от 5% большей суммы. Нажмите на счёт на графе для просмотра истории.")
+            chain = analysis.transactions.loc[analysis.transactions.transaction_id.isin(active)].sort_values(
+                ["timestamp", "transaction_id"])
             transaction_table(chain)
     else:
         st.caption("Для выбранной строки основные правила не нашли цепочку.")
@@ -369,7 +440,7 @@ def show_metrics(tx: pd.DataFrame, account: str) -> None:
                     "находится на кратчайших путях между другими счетами.")
 
 
-def show_trail(tx: pd.DataFrame, account: str, transaction_id: str | None) -> tuple[str, ...]:
+def show_trail(tx: pd.DataFrame, account: str, transaction_id: str | None, context: dict) -> tuple[str, ...]:
     st.subheader("Предполагаемый след денег (по времени и сумме)", anchor=False)
     if transaction_id is None:
         related = tx[(tx.sender_account == account) | (tx.receiver_account == account)]
@@ -411,13 +482,15 @@ def show_trail(tx: pd.DataFrame, account: str, transaction_id: str | None) -> tu
         st.caption("При поиске назад поступления показаны целиком. Они могут превышать стартовую сумму.")
     elif direction == BACKWARD:
         st.info("Предшествующих поступлений в выбранном окне нет.")
-    st.caption("Учитываем от 5% суммы каждого шага. В итогах только входы и концы ветвей. "
-               "Совпадение времени и суммы не доказывает, что это те же деньги.")
+    st.caption("Здесь поиск по времени и сумме от 5% каждого шага. В итогах только входы и концы ветвей. "
+               "Для связей по очереди поступлений откройте «Схема» → «Вся цепочка». "
+               "Совпадение не доказывает, что это те же деньги.")
     count = len(rows)
     if count > 1:
         count = st.slider("Проиграть след", 1, count, count,
                           key=f"play_{st.session_state.revision}_{transaction_id}_{direction}_{window}_{depth}")
-    html(render_trail_graph(rows, count, theme=st.context.theme.type),
+    graph_legend()
+    html(render_trail_graph(rows, count, theme=st.context.theme.type, account=account, **context),
          height=480 if len(rows) > 1 else 240, scrolling=False)
     st.markdown("**Хронология переводов**")
     st.dataframe(trail.frame(), hide_index=True, width="stretch")
@@ -465,7 +538,8 @@ def scenario(base: AnalysisResult):
     return result, "results_what_if.csv" if changed else "results.csv"
 
 
-def communities(tx):
+def communities(analysis):
+    tx = analysis.transactions
     with st.expander("Сообщества счетов"):
         st.caption("Группы от трёх счетов по связям высокого риска. Оборот учитывает только переводы внутри группы.")
         groups = detect_communities(tx[tx.risk_level == "высокий"])
@@ -482,11 +556,11 @@ def communities(tx):
             group = groups[selection.selection.rows[0]]["accounts"]
             mask = tx.sender_account.isin(group) & tx.receiver_account.isin(group)
             ids = tuple(tx.loc[mask & tx.risk_level.eq("высокий"), "transaction_id"])
-            html(render_graph(tx, group[0], highlight_ids=ids, chain_only=True), height=430)
+            html(render_graph(tx, group[0], highlight_ids=ids, chain_only=True, **graph_context(analysis)), height=430)
 
 
 def main() -> None:
-    st.set_page_config(page_title="TRACE Lite · Анализ переводов", layout="wide")
+    st.set_page_config(page_title="TRACE Lite 2 · Анализ переводов", layout="wide")
     st.html(PROJECT_DIR / "style.css")
     try:
         name, summary, analysis = header()
@@ -514,7 +588,9 @@ def main() -> None:
         with right:
             if row is not None:
                 with st.container(border=True, key="review"):
-                    show_details(row, by_tx)
+                    show_details(analysis, row, by_tx)
+                    account = select_party(analysis, row, "card") if by_tx else row.account_id
+                    mark_button(account, "mark_card")
                     st.caption("Откройте «Граф» → «След денег», чтобы проследить движение суммы "
                                "от выбранной операции или счёта.")
             explain_routine(analysis.transactions)
@@ -529,12 +605,12 @@ def main() -> None:
                     label_visibility="collapsed", key="graph_mode",
                 )
                 if mode != "След денег":
-                    show_details(row, by_tx)
+                    show_details(analysis, row, by_tx)
                 show_graph(analysis, row, by_tx, mode == "След денег")
         else:
             st.info("Выберите операцию или счёт во вкладке «Риски», чтобы построить граф.")
 
-        communities(analysis.transactions)
+        communities(analysis)
 
 
 if __name__ == "__main__":

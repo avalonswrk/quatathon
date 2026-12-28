@@ -21,7 +21,7 @@ def test_export_includes_every_operation_and_preserves_ids(tmp_path: Path) -> No
     frame = pd.read_csv(output, dtype={"transaction_id": str})
     assert list(frame.columns) == ["transaction_id", "risk_score"]
     assert frame.transaction_id.tolist() == ["0001", "0002", "0003"]
-    assert frame.risk_score.tolist() == [0, 75, 75]
+    assert frame.risk_score.tolist() == [0, 83, 77]
 
 
 def test_invalid_csv_keeps_existing_results(tmp_path: Path) -> None:
@@ -40,5 +40,5 @@ def test_committed_demo(tmp_path):
     scores = pd.read_csv(output)
     assert scores.transaction_id.is_unique
     assert set(scores.transaction_id) == set(pd.read_csv(DEMO_FILE).transaction_id)
-    assert scores.risk_score.between(0, 100).all()
+    assert scores.risk_score.between(0, 99).all()
     assert pd.api.types.is_integer_dtype(scores.risk_score)

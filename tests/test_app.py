@@ -131,9 +131,28 @@ def test_trail_no_forward_links_and_breakdown():
     app = _app()
     app.tabs[1].text_input[0].set_value("T000315").run()
     assert any("Резкий выброс суммы <b>70</b>" in x.proto.body and
-               "доп. признаки <b>0</b>" in x.proto.body for x in app.tabs[1].get("html"))
+               "сигналы <b>10</b>" in x.proto.body for x in app.tabs[1].get("html"))
     app.tabs[1].text_input[0].set_value("T000097").run()
     app.radio(key="graph_mode").set_value("След денег").run()
     app.selectbox(key="direction").set_value("Куда ушли").run()
     assert not app.exception and not app.tabs[2].slider
     assert "Продолжения" in app.tabs[2].markdown[0].value
+
+
+def test_full_flow_from_middle_and_card_mark():
+    app = _app()
+    app.tabs[1].text_input[0].set_value("T000803").run()
+    assert not app.exception
+    assert any("Вклад сигналов" in h.proto.body and "Жар" in h.proto.body for h in app.tabs[1].get("html"))
+    app.button(key="mark_card").click().run()
+    assert not app.exception and len(app.session_state["marked"]) == 1
+    assert app.tabs[1].dataframe[0].value.review.tolist() == ["✓"]
+    assert any("Счетов на проверке · 1" in x.value for x in app.tabs[1].caption)
+    app.radio(key="radius").set_value("Вся цепочка").run()
+    assert not app.exception
+    assert set(app.tabs[2].dataframe[0].value.transaction_id) == {
+        "T000803", "T000804", "T000805", "T000806", "T000808", "T000809", "T000810",
+    }
+    assert "История переводов" in app.tabs[2].get("iframe")[0].proto.srcdoc
+    app.button(key="mark_graph").click().run()
+    assert not app.exception and not app.session_state["marked"]

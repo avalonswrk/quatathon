@@ -1,9 +1,9 @@
-"""Расчёт риск-скора (0–100) и человекочитаемых причин для транзакций и счетов."""
+"""Расчёт риск-скора (0–99) и человекочитаемых причин для транзакций и счетов."""
 
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pandas as pd
 
@@ -19,6 +19,8 @@ from core.config import (
     RulesConfig,
 )
 from core.rules import RuleFinding, run_all_rules
+from core.flow import Flow, compute_flows
+from core.signals import Signals, compute_signals, rank
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,8 @@ class AnalysisResult:
     transactions: pd.DataFrame
     accounts: pd.DataFrame
     findings: list[RuleFinding]
+    flows: dict[str, Flow] = field(default_factory=dict)
+    signals: dict[str, Signals] = field(default_factory=dict)
 
 
 def classify_risk_level(score: int, config: RulesConfig = DEFAULT_CONFIG) -> str:
@@ -55,42 +59,17 @@ def _pick_reasons(findings: list[RuleFinding], max_reasons: int) -> list[str]:
 def _score_transaction_findings(
     tx_findings: list[RuleFinding],
     config: RulesConfig,
+    z: float,
 ) -> tuple[int, str, str, int, int, list[str], list[str]]:
-    if not tx_findings:
-        return 0, RISK_LEVEL_LOW, "", 0, 0, [], []
-
-    main_findings = [f for f in tx_findings if f.is_main]
-    helper_findings = [f for f in tx_findings if not f.is_main]
-
-    # По каждому вспомогательному правилу берём максимум (защита от двойного начисления).
-    helper_by_rule: dict[str, int] = {}
-    for f in helper_findings:
-        prev = helper_by_rule.get(f.rule_id, 0)
-        if f.score > prev:
-            helper_by_rule[f.rule_id] = f.score
-    # Сравниваем варианты с допустимыми для каждого правила надбавками.
-    # Уже найденная схема сохраняет свой балл, а сумма не учитывается дважды.
-    anomaly = helper_by_rule.get(RULE_AMOUNT_ANOMALY, 0)
-
-    def priority(f: RuleFinding):
-        bonus = 0 if f.rule_id in AMOUNT_BASED_RULES else anomaly
-        return (-(f.score + bonus), -f.score, f.rule_id)
-
-    top_main = min(main_findings, key=priority, default=None)
-    main_score = top_main.score if top_main else 0
+    # Баллы прежних правил задают порядок объяснений. Надбавки в v2
+    # определяются только непрерывными сигналами, без старых +10 и +15.
+    main = [f for f in tx_findings if f.is_main]
+    top_main = min(main, key=lambda f: (-f.score, f.rule_id), default=None)
     if top_main and top_main.rule_id in AMOUNT_BASED_RULES:
-        helper_by_rule.pop(RULE_AMOUNT_ANOMALY, None)
         tx_findings = [f for f in tx_findings if f.rule_id != RULE_AMOUNT_ANOMALY]
-    helper_score = sum(helper_by_rule.values())
-
-    raw_score = main_score + helper_score
-
-    # Гарантия инварианта: возраст счёта, ночь или аномалия суммы без основного
-    # поведенческого правила не могут дать высокий риск (70+).
-    if not main_findings:
-        raw_score = min(raw_score, config.high_risk_threshold - 1)
-
-    score = max(config.score_min, min(config.score_max, int(raw_score)))
+    main_score = config.alert_base if top_main else 0
+    score = rank(z, bool(top_main), config)
+    helper_score = score - main_score
     level = classify_risk_level(score, config)
 
     ordered = sorted(
@@ -146,7 +125,7 @@ def _build_account_scores(
                     if f.rule_id != RULE_COLLECT_WITHDRAW or acc in f.primary_accounts
                 ]
                 if len(applicable) != len(tx_findings):
-                    result = _score_transaction_findings(applicable, config)
+                    result = _score_transaction_findings(applicable, config, row.signal_z)
                     account_score = result[0]
                     breakdown = result[2:5]
 
@@ -238,7 +217,7 @@ def score_transactions(
     if df.empty:
         empty_tx = df.copy()
         for col in (
-            "risk_score",
+            "risk_score", "signal_z", "covered", "t_out", "forwarded", "t_next", "L", "retained",
             "risk_level",
             "main_rule",
             "main_rule_score",
@@ -280,6 +259,8 @@ def score_transactions(
         for tx_id in finding.transaction_ids:
             findings_by_tx[tx_id].append(finding)
 
+    flows = compute_flows(df, config)
+    signals = compute_signals(df, flows, config)
     scores: list[int] = []
     levels: list[str] = []
     main_rules: list[str] = []
@@ -298,7 +279,7 @@ def score_transactions(
             helper_score,
             triggered_rules,
             reasons,
-        ) = _score_transaction_findings(findings_by_tx.get(tx_id, []), config)
+        ) = _score_transaction_findings(findings_by_tx.get(tx_id, []), config, signals[tx_id].z)
         scores.append(score)
         levels.append(level)
         main_rules.append(main_rule)
@@ -309,6 +290,10 @@ def score_transactions(
         reasons_texts.append("; ".join(reasons))
 
     scored_tx = df.copy()
+    ordered_ids = scored_tx.transaction_id.astype(str)
+    scored_tx["signal_z"] = [signals[k].z for k in ordered_ids]
+    for attr in ("covered", "t_out", "forwarded", "t_next", "length", "retained"):
+        scored_tx["L" if attr == "length" else attr] = [getattr(flows[k], attr) for k in ordered_ids]
     scored_tx["risk_score"] = scores
     scored_tx["risk_level"] = levels
     scored_tx["main_rule"] = main_rules
@@ -328,7 +313,7 @@ def score_transactions(
     return AnalysisResult(
         transactions=scored_tx,
         accounts=accounts_df,
-        findings=list(findings),
+        findings=list(findings), flows=flows, signals=signals,
     )
 
 

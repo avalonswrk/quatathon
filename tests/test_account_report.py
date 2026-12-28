@@ -46,7 +46,8 @@ def test_report_separates_collector_and_payer_from_transfer() -> None:
     assert len(collector) == 9
     assert payer["Скор счёта"] == "0"
     assert payer["Причины по счёту"] == ""
-    assert payer["Скор операции"] == collector[0]["Скор счёта"] == "70"
+    assert payer["Скор операции"] == collector[0]["Скор операции"] == "70"
+    assert int(collector[0]["Скор счёта"]) == max(int(r["Скор операции"]) for r in collector)
     assert "Сбор и вывод" in payer["Причины по операции"]
     assert collector[0]["Причины по счёту"] == payer["Причины по операции"]
 

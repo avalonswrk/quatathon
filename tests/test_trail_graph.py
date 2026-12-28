@@ -3,6 +3,7 @@
 import re
 from xml.etree import ElementTree
 
+from core.graph import RISK_COLORS
 from core.trail import build_trail
 from core.trail_graph import render_trail_graph
 from tests.conftest import make_df, make_tx
@@ -24,8 +25,9 @@ def test_progress_preserves_layout_and_marks_start_in_each_orientation():
     assert [x.get("class") for x in full] == ["desktop", "mobile"]
     for first, last in zip(initial, full):
         assert first.get("viewBox") == last.get("viewBox")
-        assert len(first.findall("g[@tabindex]")) == 1
-        assert len(last.findall("g[@tabindex]")) == 4
+        # Счета тоже интерактивны. Считаем только появившиеся переводы.
+        assert len(first.findall("g[@data-source]")) == 1
+        assert len(last.findall("g[@data-source]")) == 4
         assert "later" not in "".join(first.itertext())
         assert "120 000 ₸" in "".join(first.itertext())
         assert "12:10:05" in "".join(last.itertext())
@@ -48,3 +50,29 @@ def test_markup_from_csv_is_only_text():
     assert html.count("<script>") == 1 and "<script src" not in html
     assert _graphs(rows, 1)[0].findtext("g/title").startswith(bad)
     assert "Нет переводов" in render_trail_graph((), 0)
+
+
+def test_trail_scores_history_and_keyboard_selection():
+    df = make_df([
+        make_tx("start", "2026-11-09 12:00", "a", "b", 100),
+        make_tx("later", "2026-11-09 12:10", "b", "c", 90),
+    ])
+    df["risk_score"] = [40, 70]
+    rows = build_trail(df, "start").rows
+    kwargs = dict(account_scores={"a": 39, "b": 85, "c": 70}, account="b",
+                  histories={"a": ["outside"], "b": ["</script>"], "c": ["hidden"]})
+    part = render_trail_graph(rows, 1, **kwargs)
+    assert "outside" in part and "hidden&quot;" not in part
+    assert "&lt;/script&gt;" in part
+    full = render_trail_graph(rows, 2, **kwargs)
+    assert "hidden&quot;" in full
+    assert "event.key === 'Enter'" in full and "showHistory(node.dataset.account)" in full
+    for svg in re.findall(r"<svg .*?</svg>", full, re.S):
+        root = ElementTree.fromstring(svg)
+        paths = root.findall(".//path[@marker-end]")
+        assert [p.get("stroke") for p in paths] == list(RISK_COLORS[1:3])
+        for p in paths:
+            assert p.get("stroke")[1:] in p.get("marker-end")
+        button = root.find("g[@aria-pressed='true']")
+        assert button.findtext("text") == "b"
+        assert RISK_COLORS[-1] in button.find("rect").get("style")

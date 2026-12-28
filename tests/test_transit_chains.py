@@ -22,7 +22,7 @@ def test_overlapping_pairs_form_one_chain_with_per_hop_windows() -> None:
     assert "A → B → C → D" in finding.reason
     assert "150 000 → 140 000 → 130 000" in finding.reason
     assert "10:00" in finding.reason and "11:40" in finding.reason
-    assert result.transactions["risk_score"].tolist() == [DEFAULT_CONFIG.transit_score] * 3
+    assert result.transactions["risk_score"].tolist() == [80, 79, 77]
     assert result.transactions["reasons"].tolist() == [[finding.reason]] * 3
 
 
