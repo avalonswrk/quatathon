@@ -8,7 +8,7 @@ PRISM помогает аналитику разбирать банковски�
 
 - **Демо:** [Открыть демо PRISM](https://trace-lite.streamlit.app/)
 - **Видео:** [YouTube](https://youtu.be/8spxEjlDK8o)
-- **Презентация:** [Google Drive](https://drive.google.com/file/d/1l-0ePOlMEy4HOVnY7ZOcp8McOqWM9hEy/view?usp=drivesdk)
+- **Презентация:** [Google Drive](https://drive.google.com/file/d/1-UB1uYA6QDKjaEg-lDU3ugDHJNbizG-L/view?usp=drivesdk)
 
 ## Структура репозитория
 
