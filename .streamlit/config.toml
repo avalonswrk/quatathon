@@ -1,0 +1,14 @@
+[theme]
+base = "dark"
+backgroundColor = "#030305"
+secondaryBackgroundColor = "#1E2024"
+textColor = "#FFFCF6"
+primaryColor = "#4D0909"
+dataframeBorderColor = "#32353D"
+dataframeHeaderBackgroundColor = "#1E2024"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

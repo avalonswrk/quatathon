@@ -1,0 +1,208 @@
+/* Основные области остаются в потоке Streamlit, на телефоне и планшете панели идут друг за другом. */
+:root {
+    --paper: #1E2024; --canvas: #030305; --ink-muted: #B8B3AA; --accent: #FFFCF6;
+    --surface: #151619; --rule: #32353D; --wine: #4D0909;
+    --serif: Georgia, "Noto Serif Display", "Liberation Serif", serif;
+    --mono: ui-monospace, "Noto Sans Mono", monospace;
+    --sans: "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color-scheme: dark;
+}
+[data-testid="stHeader"] { display: none; }
+.stMainBlockContainer { max-width: 1300px; padding: 1.5rem 2.3rem 3rem; }
+.stApp {
+    background: var(--canvas);
+    color: var(--accent); font-family: var(--sans);
+    font-variant-numeric: tabular-nums;
+}
+.st-key-ranking, .st-key-review, .st-key-dataset, .st-key-graph_panel {
+    background: var(--paper); border: 1px solid var(--rule); border-radius: 16px;
+}
+.stApp button, .stApp input { min-height: 40px; }
+.stApp h3 { font-size: 1.22rem; line-height: 1.25; padding: 0; }
+.stApp [data-testid="stCaptionContainer"], [data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] p, .stApp [data-testid="stCaptionContainer"] p,
+.stApp [data-testid="stCaptionContainer"] * {
+    color: var(--ink-muted); opacity: 1;
+}
+/* Вкладки «Данные», «Риски», «Граф» */
+.stTabs [role="tablist"] {
+    gap: 6px; border-bottom: 1px solid var(--rule); padding-bottom: 2px;
+    overflow-x: auto; scrollbar-width: none;
+}
+.stTabs [role="tab"] {
+    min-height: 42px; padding: 0 18px; border-radius: 10px 10px 0 0;
+    color: var(--ink-muted); font-weight: 500; white-space: nowrap;
+}
+.stTabs [role="tab"][aria-selected="true"] {
+    color: var(--accent); font-weight: 600;
+}
+.stTabs [data-baseweb="tab-highlight"] { background-color: var(--accent); }
+.st-key-data_filters [data-testid="stSelectbox"] { min-width: 0; }
+.brand, .heading { display: flex; align-items: center; gap: 12px; }
+.brand::before {
+    content: ""; width: 42px; height: 42px; flex-shrink: 0; border-radius: 11px;
+    border: 1px solid var(--accent); background: var(--wine) center/contain no-repeat
+        url("data:image/svg+xml,%3Csvg%20xmlns=%22http%3A//www.w3.org/2000/svg%22%20viewBox=%220%200%2040%2040%22%20fill=%22none%22%20stroke=%22%23FFFCF6%22%20stroke-linejoin=%22round%22%3E%0A%3Cpath%20d=%22M16%207L4%2028H28Z%22%20stroke-width=%221.6%22/%3E%0A%3Cg%20fill=%22%23FFFCF6%22%20stroke=%22none%22%3E%3Ccircle%20cx=%2216%22%20cy=%227%22%20r=%221.7%22/%3E%3Ccircle%20cx=%224%22%20cy=%2228%22%20r=%221.7%22/%3E%3Ccircle%20cx=%2228%22%20cy=%2228%22%20r=%221.7%22/%3E%3C/g%3E%0A%3Cpath%20d=%22M1%2020H9L22%2017%22%20stroke-width=%221.4%22/%3E%0A%3Cpath%20d=%22M21%2016L37%204M21%2016.8L37%208M22%2017.6L37%2012M22%2018.4L37%2016M23%2019.2L37%2020M23%2020L37%2024M24%2020.8L37%2028%22/%3E%0A%3Cpath%20d=%22M24%2021.6L37%2032%22%20stroke=%22%23B8B3AA%22%20stroke-dasharray=%222%201.5%22/%3E%0A%3C/svg%3E");
+}
+.brand strong { font: 600 1.9rem/1 var(--serif); letter-spacing: -.035em; color: var(--accent); }
+.st-key-masthead [data-testid="stElementContainer"]:has(.brand) { flex: 1 1 380px !important; min-width: 0; }
+.brand span, .legend span { color: var(--accent); }
+.brand .subtitle { color: var(--ink-muted); font-size: .94rem; }
+.notice { color: var(--ink-muted); font-size: .82rem; }
+.overview {
+    border-radius: 16px; background: var(--paper); border: 1px solid var(--rule); padding: 16px 23px 21px;
+    color: var(--ink-muted); font-size: .9rem;
+}
+.source { color: var(--accent); overflow-wrap: anywhere; font-weight: 500; }
+.source span { padding: 0 6px; }
+.stats {
+    display: grid; grid-template-columns: .85fr .8fr 1.25fr 1.2fr;
+    margin-top: 12px; align-items: end;
+}
+.stats > div + div { border-left: 1px solid var(--rule); padding-left: clamp(14px, 3vw, 42px); }
+.stats b {
+    display: block; color: var(--accent); font: 600 clamp(1.6rem, 2.7vw, 2.3rem) var(--serif);
+    line-height: 1.3; font-weight: 600; letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.stats > div:last-child b { color: var(--accent); }
+.source, .meta:first-of-type, .score, .calculation b, .trail-totals b, .heading strong,
+.detail .heading + .meta { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.heading { justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.heading strong { font-size: 1.22rem; }
+.score {
+    color: var(--accent); background: var(--canvas); border-radius: 8px;
+    font-size: .92rem; font-weight: 600; padding: .18rem .65rem;
+}
+.score.medium { color: #14120e; background: #e6bf25; }
+.score.high { color: var(--accent); background: var(--wine); border: 1px solid var(--accent); }
+.detail { overflow-wrap: anywhere; }
+.meta { font-size: .94rem; color: var(--ink-muted); margin-top: 6px; }
+.detail ul { font-size: .93rem; line-height: 1.45; margin: .85rem 0 0; padding-left: 1.1rem; }
+.detail li { margin-top: 5px; padding: 0; }
+.detail li::marker { color: var(--accent); }
+.legend { text-align: right; color: var(--ink-muted); font-size: .87rem; }
+.legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.legend .dot:nth-child(n+3) { border: 1px solid var(--accent); }
+iframe { border-radius: 12px; width: 100%; max-width: 100%; }
+[data-testid="stDataFrame"] { max-width: 100%; background: var(--paper); border-radius: 12px;
+    border: 1px solid var(--rule); overflow: hidden; }
+.stApp p, .stApp button, .stApp label, .stApp h3 { font-family: var(--sans); }
+[data-testid="stSidebar"], [data-testid="stPopoverBody"], [data-baseweb="popover"] > div,
+.stApp button[kind="secondary"], .stApp button[kind="secondaryFormSubmit"],
+.stApp [data-baseweb="input"], .stApp [data-baseweb="select"] > div, .stApp input {
+    background: var(--paper); color: var(--accent); border-color: var(--rule);
+}
+.stApp [data-baseweb="input"], .stApp [data-baseweb="select"] > div,
+[data-testid="stPopoverBody"] { border: 1px solid var(--rule); border-radius: 12px; }
+.stApp button[kind="primary"], .stApp button[data-testid="stBaseButton-primary"],
+.stApp [data-testid="stPopover"] button {
+    background: var(--wine); color: var(--accent); border: 1px solid var(--accent);
+}
+.stApp button[kind="primary"]:hover, .stApp [data-testid="stPopover"] button:hover { background: #671717; }
+.stApp [role="tab"][aria-selected="true"] { box-shadow: inset 0 -2px var(--accent); }
+.stApp [role="tab"][aria-selected="true"] p { color: var(--accent); }
+.stApp [data-baseweb="tab-highlight"] { background: var(--accent) !important; }
+.stApp [role="radio"] > div:first-child, .stApp [role="radiogroup"] label > div:first-child {
+    border: 1px solid var(--ink-muted);
+}
+.stApp [role="radiogroup"] label:has(input:checked) > div:first-child {
+    background: var(--wine); outline: 1px solid var(--accent);
+}
+.stApp [role="radiogroup"] label:has(input:checked) > div:first-child > div { background: var(--accent); }
+.stApp :is(button,[role="tab"],[role="slider"]):focus-visible,
+.stApp :is([data-baseweb="input"],[data-baseweb="select"],[role="radiogroup"] label):focus-within {
+    outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 8px;
+}
+.stApp [role="slider"] { border: 1px solid var(--accent); }
+.stApp [data-testid="stSliderThumbValue"], .stApp [data-testid="stMetricDelta"] { color: var(--accent); }
+.stApp [data-testid="stExpander"] summary:hover, .stApp button:hover { color: var(--accent); }
+.stApp input::placeholder { color: var(--ink-muted); opacity: 1; }
+.stApp input { font-family: var(--mono); }
+/* Тексты системного виджета Streamlit 1.51. */
+[data-testid="stFileUploaderDropzoneInstructions"] span { display: none; }
+[data-testid="stFileUploaderDropzoneInstructions"]::after {
+    content: "Перетащите CSV сюда"; color: var(--ink-muted);
+}
+[data-testid="stFileUploaderDropzone"] button { font-size: 0; }
+[data-testid="stFileUploaderDropzone"] button::after { content: "Выбрать файл"; font-size: 1rem; }
+.st-key-actions [data-testid="stSelectbox"] { min-width: min(272px, 100%); }
+.calculation { font-size: .92rem; margin-top: 9px; line-height: 1.45; }
+.calculation b, .trail-totals b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.trail-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.trail-totals div {
+    background: var(--surface); border-radius: 12px; padding: 12px 16px;
+    color: var(--ink-muted); font-size: .88rem; overflow-wrap: anywhere;
+}
+.trail-totals b { display: block; font-size: clamp(1rem, 3.6vw, 1.55rem); }
+.st-key-graph_mode [role="radiogroup"] {
+    width: min(305px, 79vw); max-width: 100%; padding: 4px; background: var(--surface); border-radius: 12px;
+}
+.st-key-graph_mode [role="radiogroup"] label {
+    flex: 1; white-space: nowrap; justify-content: center; padding: 6px; border-radius: 9px; margin: 0;
+}
+.st-key-graph_mode label:has(input:checked) { background: var(--paper); color: var(--accent); }
+.st-key-trail_controls [data-testid="stElementContainer"] { min-width: min(140px, 100%); }
+[data-testid="stDataFrame"], [data-testid="stDataFrame"] > div,
+[data-testid="stDataFrame"] .dvn-scroller { overscroll-behavior: contain; }
+[data-testid="stDataFrame"] canvas { touch-action: pan-x pan-y; }
+/* В таблицах на всю высоту листаем страницу, изолируя только горизонтальную ось. */
+:is(.st-key-ranking, .st-key-dataset) [data-testid="stDataFrame"],
+:is(.st-key-ranking, .st-key-dataset) [data-testid="stDataFrame"] > div,
+:is(.st-key-ranking, .st-key-dataset) [data-testid="stDataFrame"] .dvn-scroller {
+    overscroll-behavior-y: auto;
+}
+.st-key-pager_data, .st-key-pager_risk, .st-key-risk_filters, .st-key-batch_actions {
+    gap: .5rem; align-items: center;
+}
+:is(.st-key-pager_data, .st-key-pager_risk) [data-testid="stCaptionContainer"] { text-align: center; }
+:is(.st-key-pager_data, .st-key-pager_risk, .st-key-batch_actions) button {
+    white-space: nowrap; padding-inline: .65rem;
+}
+.st-key-ranking .st-key-risk_filters [data-testid="stElementContainer"] { min-width: 0; }
+@media (max-width: 1024px) {
+    .stMainBlockContainer { padding: 1.15rem 1.25rem 2.2rem; }
+    [data-testid="stColumn"] { min-width: min(100%, 340px); }
+    .st-key-actions [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]),
+    .st-key-data_filters [data-testid="stElementContainer"]:has([data-testid="stTextInput"]) {
+        min-width: 100%;
+    }
+}
+@media (max-width: 760px) {
+    .stMainBlockContainer { padding: .85rem .8rem 2rem; }
+    [data-testid="stColumn"] { min-width: 100%; }
+    .st-key-masthead [data-testid="stElementContainer"]:has(.brand) { min-width: 100%; }
+    .brand { gap: 8px; }
+    .st-key-data_filters { gap: .5rem; }
+    .st-key-data_filters [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]) { min-width: 0; }
+    .brand strong { font-size: 1.62rem; }
+    :is(.st-key-pager_data, .st-key-pager_risk, .st-key-batch_actions) button { padding-inline: .4rem; }
+    :is(.st-key-pager_data, .st-key-pager_risk, .st-key-batch_actions) button p { font-size: .8rem; }
+    :is(.st-key-pager_data, .st-key-pager_risk) [data-testid="stCaptionContainer"] p { font-size: .77rem; }
+    .brand .subtitle { font-size: .84rem; }
+    .st-key-masthead button p, .stApp [data-testid="stRadio"] p { font-size: .87rem; }
+    .stTabs [role="tablist"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .stTabs [role="tab"] { min-height: 44px; padding: 0 8px; justify-content: center; font-size: .92rem; }
+    .overview { padding: 14px 15px; font-size: .84rem; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stats > div:last-child { text-wrap: balance; }
+    .stats > div:nth-child(odd) { border: none; padding-left: 0; }
+    .stats b { font-size: 1.4rem; }
+    .source { font-size: .8rem; }
+    .legend { text-align: left; }
+    .trail-totals div { padding: 10px; font-size: .8rem; }
+    .st-key-trail_controls [data-testid="stElementContainer"]:first-child { min-width: 100%; }
+    .stApp button, .stApp input { min-height: 44px; }
+    .stApp [role="radiogroup"] { gap: 10px; }
+    .stApp [role="radiogroup"] label { margin: 0; min-height: 38px; }
+    .stApp [role="radiogroup"] label > div { padding-right: 0; }
+    iframe { max-height: 62svh; }
+}
+@media (max-width: 355px) {
+    .brand .subtitle { font-size: .75rem; line-height: 1.25; }
+    .st-key-masthead [data-testid="stButton"] span,
+    .st-key-masthead [data-testid="stPopover"] span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+/* vsmg · quatathon · cbe58f5b69a2 */
